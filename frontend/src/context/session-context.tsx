@@ -108,8 +108,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     );
   }, [snapshot, session.userId]);
 
-  const effectiveRole: RoleKey =
-    session.viewRoleOverride ?? currentUser?.role ?? "Employee";
+  const effectiveRole: RoleKey = session.viewRoleOverride ?? currentUser?.role ?? "Employee";
 
   function hasPermission(perm: PermissionKey): boolean {
     if (!snapshot) return false;
@@ -128,8 +127,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   async function switchTenant(tenantId: string) {
     const targetSlice = await hrmsApi.getTenantSnapshot(tenantId);
     const ownerOrFirst =
-      targetSlice.users.find((u) => u.role === "TenantOwner") ??
-      targetSlice.users[0];
+      targetSlice.users.find((u) => u.role === "TenantOwner") ?? targetSlice.users[0];
     setDirectorySearch("");
     setSession({
       authenticated: true,

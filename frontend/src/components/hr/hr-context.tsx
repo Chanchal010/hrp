@@ -3,7 +3,13 @@ import { toast } from "sonner";
 
 import { useSession } from "@/context/session-context";
 import { hrmsApi } from "@/services/hrms-api";
-import type { ApprovalItem, AttendanceRecord, Employee, LeaveRequest, LeaveStatus } from "@/lib/hr-data";
+import type {
+  ApprovalItem,
+  AttendanceRecord,
+  Employee,
+  LeaveRequest,
+  LeaveStatus,
+} from "@/lib/hr-data";
 
 export type ViewMode = "Admin" | "Employee";
 export type NewEmployee = Omit<Employee, "id" | "code" | "kyc" | "status">;
@@ -70,7 +76,7 @@ export function HRProvider({ children }: { children: ReactNode }) {
       department: depts.get(e.departmentId) ?? "General",
       location: locs.get(e.locationId) ?? "Kolkata",
       type: e.employmentType === "FixedTerm" ? "Fixed-Term" : e.employmentType,
-      manager: e.reportsToId ? empById.get(e.reportsToId) ?? "—" : "Executive",
+      manager: e.reportsToId ? (empById.get(e.reportsToId) ?? "—") : "Executive",
       kyc: e.kycStatus,
       status: e.status === "Notice" ? "Active" : e.status === "Left" ? "Inactive" : e.status,
     }));
@@ -96,17 +102,37 @@ export function HRProvider({ children }: { children: ReactNode }) {
   const attendance = useMemo<AttendanceRecord[]>(() => {
     if (!snapshot) return [];
     const empMap = new Map(snapshot.employees.map((e) => [e.id, e.name]));
-    const shMap = new Map(snapshot.shifts.map((s) => [s.id, `${s.name} · ${s.startTime}–${s.endTime}`]));
+    const shMap = new Map(
+      snapshot.shifts.map((s) => [s.id, `${s.name} · ${s.startTime}–${s.endTime}`]),
+    );
     return snapshot.attendance.map((a) => ({
       id: a.id,
       employee: empMap.get(a.employeeId) ?? "Employee",
       shift: shMap.get(a.shiftId) ?? "General",
       firstIn: a.firstIn ?? "—",
       lastOut: a.lastOut ?? "—",
-      worked: a.workedMinutes > 0 ? `${Math.floor(a.workedMinutes / 60)}h ${a.workedMinutes % 60}m` : "—",
+      worked:
+        a.workedMinutes > 0 ? `${Math.floor(a.workedMinutes / 60)}h ${a.workedMinutes % 60}m` : "—",
       overtime: a.overtimeMinutes > 0 ? `${(a.overtimeMinutes / 60).toFixed(1)}h` : "—",
-      status: a.isLate ? "Late" : a.status === "OnLeave" ? "On leave" : a.status === "HalfDay" ? "Present" : a.status === "MissingPunch" ? "Absent" : a.status,
-      source: a.source === "MobileGPS" ? "Mobile" : a.source === "LeaveSync" ? "—" : a.source === "AutoAbsent" ? "Auto-sync" : a.source === "Manual" ? "Web" : a.source,
+      status: a.isLate
+        ? "Late"
+        : a.status === "OnLeave"
+          ? "On leave"
+          : a.status === "HalfDay"
+            ? "Present"
+            : a.status === "MissingPunch"
+              ? "Absent"
+              : a.status,
+      source:
+        a.source === "MobileGPS"
+          ? "Mobile"
+          : a.source === "LeaveSync"
+            ? "—"
+            : a.source === "AutoAbsent"
+              ? "Auto-sync"
+              : a.source === "Manual"
+                ? "Web"
+                : a.source,
     }));
   }, [snapshot]);
 
@@ -135,8 +161,7 @@ export function HRProvider({ children }: { children: ReactNode }) {
     return [...leaveApprovals, ...otApprovals];
   }, [snapshot, leaveRequests]);
 
-  const activeEmployeeId =
-    currentUser?.employeeId ?? snapshot?.employees[0]?.id ?? null;
+  const activeEmployeeId = currentUser?.employeeId ?? snapshot?.employees[0]?.id ?? null;
 
   const punchedIn = useMemo(() => {
     if (!snapshot || !activeEmployeeId) return false;
@@ -157,11 +182,9 @@ export function HRProvider({ children }: { children: ReactNode }) {
   function addEmployee(employee: NewEmployee) {
     if (!snapshot || !currentUser) return;
     const dept =
-      snapshot.departments.find((d) => d.name === employee.department) ??
-      snapshot.departments[0]!;
+      snapshot.departments.find((d) => d.name === employee.department) ?? snapshot.departments[0]!;
     const loc =
-      snapshot.locations.find((l) => l.city === employee.location) ??
-      snapshot.locations[0]!;
+      snapshot.locations.find((l) => l.city === employee.location) ?? snapshot.locations[0]!;
     const mgr = snapshot.employees.find((e) => e.name === employee.manager);
     void hrmsApi
       .onboardEmployee(activeTenantId, currentUser, {
@@ -196,9 +219,7 @@ export function HRProvider({ children }: { children: ReactNode }) {
       .then(async ({ employee: created, createdUser }) => {
         await invalidateTenant();
         toast.success(`${created.name} onboarded (${created.code})`, {
-          description: createdUser
-            ? `Login auto-created: ${createdUser.email}`
-            : undefined,
+          description: createdUser ? `Login auto-created: ${createdUser.email}` : undefined,
         });
       })
       .catch((err) => toast.error(err instanceof Error ? err.message : "Failed"));
@@ -207,11 +228,8 @@ export function HRProvider({ children }: { children: ReactNode }) {
   function applyLeave(request: NewLeaveRequest) {
     if (!snapshot || !currentUser) return;
     const emp =
-      snapshot.employees.find((e) => e.name === request.employee) ??
-      snapshot.employees[0];
-    const lt =
-      snapshot.leaveTypes.find((l) => l.name === request.type) ??
-      snapshot.leaveTypes[0];
+      snapshot.employees.find((e) => e.name === request.employee) ?? snapshot.employees[0];
+    const lt = snapshot.leaveTypes.find((l) => l.name === request.type) ?? snapshot.leaveTypes[0];
     if (!emp || !lt) return;
     void hrmsApi
       .applyLeave(activeTenantId, currentUser, {

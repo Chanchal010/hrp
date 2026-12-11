@@ -39,11 +39,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Toaster } from "@/components/ui/sonner";
 import { useSession } from "@/context/session-context";
 import { hrmsApi } from "@/services/hrms-api";
@@ -152,30 +148,24 @@ export function AppShell({ children }: { children: ReactNode }) {
     snapshot?.leaveApplications.filter((l) => l.status === "Pending").length ?? 0;
   const quarantinedCount =
     snapshot?.rawPunches.filter((p) => Boolean(p.quarantineReason)).length ?? 0;
-  const pendingOt =
-    snapshot?.overtime.filter((o) => o.status === "Pending").length ?? 0;
+  const pendingOt = snapshot?.overtime.filter((o) => o.status === "Pending").length ?? 0;
   const fiftyPercentExceptions =
     snapshot?.payrollRuns[snapshot.payrollRuns.length - 1]?.payslips.filter(
       (p) => p.belowFiftyPercentRule,
     ).length ?? 0;
-  const totalNotifications =
-    pendingLeaves + quarantinedCount + pendingOt + fiftyPercentExceptions;
+  const totalNotifications = pendingLeaves + quarantinedCount + pendingOt + fiftyPercentExceptions;
 
   async function handleQuickPunch() {
     if (!snapshot || !currentUser || !activeEmpId) return;
     const emp = snapshot.employees.find((e) => e.id === activeEmpId);
     const branch = snapshot.locations.find((l) => l.id === emp?.locationId);
     try {
-      const { record } = await hrmsApi.punchEmployeeAttendance(
-        activeTenantId,
-        currentUser,
-        {
-          employeeId: activeEmpId,
-          lat: branch?.lat,
-          lon: branch?.lon,
-          gpsAccuracy: 12,
-        },
-      );
+      const { record } = await hrmsApi.punchEmployeeAttendance(activeTenantId, currentUser, {
+        employeeId: activeEmpId,
+        lat: branch?.lat,
+        lon: branch?.lon,
+        gpsAccuracy: 12,
+      });
       await invalidateTenant();
       toast.success(
         record.lastOut
@@ -220,11 +210,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
       >
         <div className="flex h-16 shrink-0 items-center border-b px-5">
-          <Link
-            to="/"
-            className="flex items-center gap-3"
-            aria-label="ServiceDial HRMS home"
-          >
+          <Link to="/" className="flex items-center gap-3" aria-label="ServiceDial HRMS home">
             <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
               <span className="font-display text-lg font-extrabold">S</span>
               <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-sidebar bg-success" />
@@ -283,8 +269,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   title={collapsed ? item.title : undefined}
                   className={cn(
                     "group flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                    active &&
-                      "bg-sidebar-accent font-semibold text-sidebar-primary",
+                    active && "bg-sidebar-accent font-semibold text-sidebar-primary",
                     collapsed && "lg:justify-center lg:px-0",
                   )}
                 >
@@ -321,9 +306,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <Building2 className="h-4 w-4" />
                 </span>
                 <div className={cn("min-w-0 flex-1", collapsed && "lg:hidden")}>
-                  <p className="truncate text-xs font-semibold text-foreground">
-                    {companyName}
-                  </p>
+                  <p className="truncate text-xs font-semibold text-foreground">{companyName}</p>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
                     {activeSeats} / {seatLimit} seats · {snapshot?.company.state ?? "India"}
                   </p>
@@ -347,16 +330,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                   className="flex items-center justify-between"
                 >
                   <span className="min-w-0 truncate">
-                    <span className="block truncate text-xs font-semibold">
-                      {c.tradeName}
-                    </span>
-                    <span className="block text-[10px] text-muted-foreground">
-                      {c.state}
-                    </span>
+                    <span className="block truncate text-xs font-semibold">{c.tradeName}</span>
+                    <span className="block text-[10px] text-muted-foreground">{c.state}</span>
                   </span>
-                  {c.id === activeTenantId ? (
-                    <Check className="h-4 w-4 text-primary" />
-                  ) : null}
+                  {c.id === activeTenantId ? <Check className="h-4 w-4 text-primary" /> : null}
                 </DropdownMenuItem>
               ))}
               <DropdownMenuSeparator />
@@ -441,9 +418,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       >
                         <EmployeeAvatar name={emp.name} className="h-8 w-8" />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium">
-                            {emp.name}
-                          </span>
+                          <span className="block truncate text-sm font-medium">{emp.name}</span>
                           <span className="block text-xs text-muted-foreground">
                             {emp.code} · {emp.designation}
                           </span>
@@ -472,15 +447,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 {(["Admin", "Employee"] as const).map((mode) => {
                   const isEmp = effectiveRole === "Employee";
-                  const active =
-                    (mode === "Employee" && isEmp) ||
-                    (mode === "Admin" && !isEmp);
+                  const active = (mode === "Employee" && isEmp) || (mode === "Admin" && !isEmp);
                   return (
                     <button
                       key={mode}
-                      onClick={() =>
-                        setViewRoleOverride(mode === "Employee" ? "Employee" : null)
-                      }
+                      onClick={() => setViewRoleOverride(mode === "Employee" ? "Employee" : null)}
                       className={cn(
                         "rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors",
                         active && "bg-secondary font-semibold text-secondary-foreground",
@@ -503,14 +474,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               onClick={() => void handleQuickPunch()}
               className={cn(
                 "h-9",
-                punchedIn &&
-                  "border-success/30 bg-success-soft text-success hover:bg-success-soft",
+                punchedIn && "border-success/30 bg-success-soft text-success hover:bg-success-soft",
               )}
             >
               <Fingerprint className={cn(punchedIn && "text-success")} />
-              <span className="hidden sm:inline">
-                {punchedIn ? "Punch out" : "Quick punch in"}
-              </span>
+              <span className="hidden sm:inline">{punchedIn ? "Punch out" : "Quick punch in"}</span>
             </Button>
 
             <Popover>
@@ -618,7 +586,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                         className="flex items-center justify-between text-xs"
                       >
                         <span>{r}</span>
-                        {effectiveRole === r ? <Check className="h-3.5 w-3.5 text-primary" /> : null}
+                        {effectiveRole === r ? (
+                          <Check className="h-3.5 w-3.5 text-primary" />
+                        ) : null}
                       </DropdownMenuItem>
                     ))}
                     <DropdownMenuSeparator />

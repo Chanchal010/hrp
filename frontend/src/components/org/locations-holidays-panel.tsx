@@ -34,8 +34,7 @@ import {
 } from "@/components/ui/table";
 
 export function LocationsHolidaysPanel() {
-  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } =
-    useSession();
+  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } = useSession();
   const canEdit = hasPermission("org:manage");
 
   const locations = snapshot?.locations ?? [];
@@ -44,8 +43,7 @@ export function LocationsHolidaysPanel() {
   const departments = snapshot?.departments ?? [];
 
   const [selectedCalId, setSelectedCalId] = useState(calendars[0]?.id ?? "");
-  const activeCalendar =
-    calendars.find((c) => c.id === selectedCalId) ?? calendars[0] ?? null;
+  const activeCalendar = calendars.find((c) => c.id === selectedCalId) ?? calendars[0] ?? null;
 
   const [locOpen, setLocOpen] = useState(false);
   const [locForm, setLocForm] = useState({
@@ -101,12 +99,7 @@ export function LocationsHolidaysPanel() {
     e.preventDefault();
     if (!currentUser || !activeCalendar) return;
     try {
-      await hrmsApi.addHolidayToCalendar(
-        activeTenantId,
-        currentUser,
-        activeCalendar.id,
-        holForm,
-      );
+      await hrmsApi.addHolidayToCalendar(activeTenantId, currentUser, activeCalendar.id, holForm);
       await invalidateTenant();
       setHolOpen(false);
       setHolForm({ ...holForm, name: "" });
@@ -128,8 +121,7 @@ export function LocationsHolidaysPanel() {
       targetId = l.id;
       targetLabel = l.name;
     } else if (assignForm.targetType === "Department") {
-      const d =
-        departments.find((x) => x.id === assignForm.targetId) ?? departments[0];
+      const d = departments.find((x) => x.id === assignForm.targetId) ?? departments[0];
       if (!d) return;
       targetId = d.id;
       targetLabel = d.name;
@@ -160,7 +152,8 @@ export function LocationsHolidaysPanel() {
               Branch Locations &amp; Mobile GPS Geofences
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Defines branch work state (for PT/LWF) and Haversine geofence radius for mobile check-ins.
+              Defines branch work state (for PT/LWF) and Haversine geofence radius for mobile
+              check-ins.
             </p>
           </div>
           {canEdit ? (
@@ -212,15 +205,10 @@ export function LocationsHolidaysPanel() {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b p-5">
             <div className="flex items-center gap-2">
               <CalendarDays className="h-4 w-4 text-primary" />
-              <h3 className="font-display text-base font-bold">
-                Holiday Calendar Dates
-              </h3>
+              <h3 className="font-display text-base font-bold">Holiday Calendar Dates</h3>
             </div>
             <div className="flex items-center gap-2">
-              <Select
-                value={activeCalendar?.id ?? ""}
-                onValueChange={setSelectedCalId}
-              >
+              <Select value={activeCalendar?.id ?? ""} onValueChange={setSelectedCalId}>
                 <SelectTrigger className="h-9 w-52">
                   <SelectValue />
                 </SelectTrigger>
@@ -242,25 +230,12 @@ export function LocationsHolidaysPanel() {
           </div>
           <div className="divide-y">
             {activeCalendar?.entries.map((h) => (
-              <div
-                key={h.id}
-                className="flex items-center justify-between px-5 py-3 text-sm"
-              >
+              <div key={h.id} className="flex items-center justify-between px-5 py-3 text-sm">
                 <div>
                   <p className="font-medium">{h.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {formatDateIN(h.date)}
-                  </p>
+                  <p className="text-xs text-muted-foreground">{formatDateIN(h.date)}</p>
                 </div>
-                <Badge
-                  variant={
-                    h.isHalfDay
-                      ? "warning"
-                      : h.isWeeklyOff
-                        ? "secondary"
-                        : "info"
-                  }
-                >
+                <Badge variant={h.isHalfDay ? "warning" : h.isWeeklyOff ? "secondary" : "info"}>
                   {h.isHalfDay
                     ? "Half-Day (0.5x)"
                     : h.isWeeklyOff
@@ -275,9 +250,7 @@ export function LocationsHolidaysPanel() {
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between border-b p-5">
             <div>
-              <h3 className="font-display text-base font-bold">
-                Calendar Precedence Assignments
-              </h3>
+              <h3 className="font-display text-base font-bold">Calendar Precedence Assignments</h3>
               <p className="mt-1 text-xs text-muted-foreground">
                 Resolution order: Employee &gt; Location &gt; Department &gt; Company.
               </p>
@@ -299,8 +272,7 @@ export function LocationsHolidaysPanel() {
             </TableHeader>
             <TableBody>
               {assignments.map((a) => {
-                const calName =
-                  calendars.find((c) => c.id === a.calendarId)?.name ?? "Calendar";
+                const calName = calendars.find((c) => c.id === a.calendarId)?.name ?? "Calendar";
                 return (
                   <TableRow key={a.id}>
                     <TableCell>
@@ -309,9 +281,7 @@ export function LocationsHolidaysPanel() {
                       </Badge>
                       <span className="font-medium">{a.targetLabel}</span>
                     </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
-                      {calName}
-                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{calName}</TableCell>
                     <TableCell className="text-xs">
                       {a.effectiveFrom} → {a.effectiveTo ?? "Ongoing"}
                     </TableCell>
@@ -429,18 +399,14 @@ export function LocationsHolidaysPanel() {
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
                 checked={holForm.isWeeklyOff}
-                onCheckedChange={(v) =>
-                  setHolForm({ ...holForm, isWeeklyOff: Boolean(v) })
-                }
+                onCheckedChange={(v) => setHolForm({ ...holForm, isWeeklyOff: Boolean(v) })}
               />
               <span>Weekly Off (affects OT Weekend multiplier)</span>
             </label>
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
                 checked={holForm.isHalfDay}
-                onCheckedChange={(v) =>
-                  setHolForm({ ...holForm, isHalfDay: Boolean(v) })
-                }
+                onCheckedChange={(v) => setHolForm({ ...holForm, isHalfDay: Boolean(v) })}
               />
               <span>Half-Day Holiday (halves shift thresholds &amp; 0.5x leave)</span>
             </label>
@@ -465,9 +431,7 @@ export function LocationsHolidaysPanel() {
               Calendar
               <Select
                 value={assignForm.calendarId || activeCalendar?.id || ""}
-                onValueChange={(calendarId) =>
-                  setAssignForm({ ...assignForm, calendarId })
-                }
+                onValueChange={(calendarId) => setAssignForm({ ...assignForm, calendarId })}
               >
                 <SelectTrigger>
                   <SelectValue />
@@ -507,9 +471,7 @@ export function LocationsHolidaysPanel() {
                 Select Location
                 <Select
                   value={assignForm.targetId || locations[0]?.id || ""}
-                  onValueChange={(targetId) =>
-                    setAssignForm({ ...assignForm, targetId })
-                  }
+                  onValueChange={(targetId) => setAssignForm({ ...assignForm, targetId })}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -529,9 +491,7 @@ export function LocationsHolidaysPanel() {
                 Select Department
                 <Select
                   value={assignForm.targetId || departments[0]?.id || ""}
-                  onValueChange={(targetId) =>
-                    setAssignForm({ ...assignForm, targetId })
-                  }
+                  onValueChange={(targetId) => setAssignForm({ ...assignForm, targetId })}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -553,9 +513,7 @@ export function LocationsHolidaysPanel() {
                   required
                   type="date"
                   value={assignForm.effectiveFrom}
-                  onChange={(e) =>
-                    setAssignForm({ ...assignForm, effectiveFrom: e.target.value })
-                  }
+                  onChange={(e) => setAssignForm({ ...assignForm, effectiveFrom: e.target.value })}
                 />
               </label>
               <label className="grid gap-1 text-sm font-medium">
@@ -563,18 +521,12 @@ export function LocationsHolidaysPanel() {
                 <Input
                   type="date"
                   value={assignForm.effectiveTo}
-                  onChange={(e) =>
-                    setAssignForm({ ...assignForm, effectiveTo: e.target.value })
-                  }
+                  onChange={(e) => setAssignForm({ ...assignForm, effectiveTo: e.target.value })}
                 />
               </label>
             </div>
             <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setAssignOpen(false)}
-              >
+              <Button type="button" variant="outline" onClick={() => setAssignOpen(false)}>
                 Cancel
               </Button>
               <Button type="submit">Assign Calendar</Button>

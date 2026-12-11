@@ -3,128 +3,527 @@ import {
   AlertTriangle,
   ArrowRight,
   BadgeIndianRupee,
+  Building2,
   CalendarCheck2,
   CalendarPlus,
   Check,
   CheckCircle2,
   Clock3,
   Fingerprint,
+  Palmtree,
   Play,
   ShieldAlert,
   UserPlus,
   UsersRound,
+  WalletCards,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 
-import { useHR } from "@/components/hr/hr-context";
 import { EmployeeAvatar, MetricCard, SectionTitle, StatusBadge } from "@/components/hr/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { pageHead } from "@/lib/seo";
+import { useSession } from "@/context/session-context";
+import { formatINR, getLeaveBalancesForEmployee } from "@/lib/domain-engine";
+import { hrmsApi } from "@/services/hrms-api";
 
 export const Route = createFileRoute("/")({
-  head: () => pageHead("Overview | ServiceDial HRMS", "See today's people operations, pending approvals, alerts, attendance, and monthly payroll at a glance."),
   component: Overview,
 });
 
-const alerts = [
-  { icon: Fingerprint, title: "3 unmapped biometric punches", description: "Bengaluru HQ · Device 02", to: "/attendance" as const, tone: "bg-warning-soft text-warning" },
-  { icon: Clock3, title: "12 leave balances expire soon", description: "Earned Leave · expires 31 Dec", to: "/leave" as const, tone: "bg-info-soft text-info" },
-  { icon: ShieldAlert, title: "Wage compliance needs review", description: "2 employees below the 50% wage rule", to: "/payroll" as const, tone: "bg-destructive/10 text-destructive" },
-];
-
 function Overview() {
-  const { activeEmployeeCount, leaveRequests, approvals, resolveApproval, setAddEmployeeOpen, setApplyLeaveOpen, viewMode } = useHR();
-  const pendingLeaves = leaveRequests.filter((request) => request.status === "Pending").length;
+  const {
+    activeTenantId,
+    snapshot,
+    currentUser,
+    effectiveRole,
+    hasPermission,
+    setAddEmployeeOpen,
+    setApplyLeaveOpen,
+    setCreateCompanyOpen,
+    invalidateTenant,
+  } = useSession();
+
+  const employees = snapshot?.employees ?? [];
+  const attendance = snapshot?.attendance ?? [];
+  const leaveApps = snapshot?.leaveApplications ?? [];
+  const overtime = snapshot?.overtime ?? [];
+  const rawPunches = snapshot?.rawPunches ?? [];
+  const payrollRuns = snapshot?.payrollRuns ?? [];
+
+  const empMap = new Map(employees.map((e) => [e.id, e]));
+  const ltMap = new Map((snapshot?.leaveTypes ?? []).map((l) => [l.id, l]));
+
+  const isEmployeeSelf = effectiveRole === "Employee";
+  const selfEmpId = currentUser?.employeeId ?? employees[0]?.id ?? "";
+  const selfEmp = empMap.get(selfEmpId);
+
+  const activeEmployees = employees.filter(
+    (e) => e.status === "Active" || e.status === "Notice",
+  ).length;
+  const todayAttendance = attendance.filter((a) => a.attendanceDate === "2026-12-11");
+  const presentToday = todayAttendance.filter((a) => a.status === "Present").length;
+  const attendanceRate =
+    activeEmployees > 0 ? Math.round((presentToday / activeEmployees) * 100) : 0;
+
+  const pendingLeaves = leaveApps.filter((l) => l.status === "Pending");
+  const pendingOt = overtime.filter((o) => o.status === "Pending");
+  const quarantinedPunches = rawPunches.filter((p) => Boolean(p.quarantineReason));
+
+  const currentRun = payrollRuns[payrollRuns.length - 1];
+  const currentPayrollNet = (currentRun?.payslips ?? [])
+    .filter((p) => !p.withheld)
+    .reduce((sum, p) => sum + p.netPay, 0);
+  const belowFiftyCount = (currentRun?.payslips ?? []).filter(
+    (p) => p.belowFiftyPercentRule,
+  ).length;
+  const pendingKycCount = employees.filter((e) => e.kycStatus !== "Verified").length;
+
+  const cfExpiringEmployees = employees.filter((emp) => {
+    if (!snapshot) return false;
+    return getLeaveBalancesForEmployee(
+      emp.id,
+      snapshot.leaveTypes,
+      snapshot.leaveAllocations,
+      snapshot.leaveLedger,
+    ).some((b) => b.cfAvailable > 0);
+  }).length;
+
+  const checklistScore = Math.max(
+    0,
+    100 -
+      (quarantinedPunches.length > 0 ? 10 : 0) -
+      (belowFiftyCount > 0 ? 10 : 0) -
+      (pendingLeaves.length > 0 ? 5 : 0) -
+      (pendingKycCount > 0 ? 5 : 0),
+  );
+
+  async function resolveLeave(id: string, decision: "Approved" | "Rejected") {
+    if (!currentUser) return;
+    try {
+      await hrmsApi.resolveLeaveApplication(activeTenantId, currentUser, id, decision);
+      await invalidateTenant();
+      toast.success(`Leave ${decision.toLowerCase()}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Action failed");
+    }
+  }
+
+  async function resolveOt(id: string, decision: "Approved" | "Rejected") {
+    if (!currentUser) return;
+    try {
+      await hrmsApi.resolveOvertime(activeTenantId, currentUser, id, decision);
+      await invalidateTenant();
+      toast.success(`Overtime ${decision.toLowerCase()}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Action failed");
+    }
+  }
+
+  // Dedicated Employee Self-Service Overview!
+  if (isEmployeeSelf && selfEmp && snapshot) {
+    const myBalances = getLeaveBalancesForEmployee(
+      selfEmp.id,
+      snapshot.leaveTypes,
+      snapshot.leaveAllocations,
+      snapshot.leaveLedger,
+    );
+    const myToday = todayAttendance.find((a) => a.employeeId === selfEmp.id);
+    const myLatestSlip = currentRun?.payslips.find((p) => p.employeeId === selfEmp.id);
+    const myPendingLeaves = pendingLeaves.filter((l) => l.employeeId === selfEmp.id);
+
+    return (
+      <div>
+        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <Badge variant="success" className="mb-2 rounded-full px-2.5">
+              Employee Self-Service · {selfEmp.code}
+            </Badge>
+            <h1 className="text-2xl font-bold tracking-tight sm:text-[28px]">
+              Welcome, {selfEmp.name}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {selfEmp.designation} · {snapshot.company.tradeName}
+            </p>
+          </div>
+          <Button onClick={() => setApplyLeaveOpen(true)}>
+            <CalendarPlus />
+            Apply Leave
+          </Button>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <MetricCard
+            label="Today's Attendance"
+            value={myToday?.firstIn ? `In ${myToday.firstIn}` : "Not Punched"}
+            detail={myToday?.status ?? "Use Quick Punch above"}
+            icon={<Fingerprint className="h-5 w-5" />}
+          />
+          <MetricCard
+            label="Earned Leave Balance"
+            value={`${myBalances.find((b) => b.leaveType.code === "EL")?.totalAvailable ?? 0}d`}
+            detail="Available across CF & New"
+            icon={<Palmtree className="h-5 w-5" />}
+          />
+          <MetricCard
+            label="Pending Requests"
+            value={String(myPendingLeaves.length)}
+            detail="Awaiting manager decision"
+            icon={<Clock3 className="h-5 w-5" />}
+          />
+          <MetricCard
+            label={`${currentRun?.label ?? "Latest"} Net Pay`}
+            value={myLatestSlip ? formatINR(myLatestSlip.netPay) : "—"}
+            detail={currentRun?.status ?? "Draft"}
+            icon={<BadgeIndianRupee className="h-5 w-5" />}
+          />
+        </div>
+
+        <div className="mt-5 grid gap-5 md:grid-cols-2">
+          <Card className="p-5">
+            <SectionTitle
+              title="Quick Self-Service Links"
+              description="Manage your own punches, leaves, and payslips."
+            />
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+              <Button variant="outline" asChild className="justify-start">
+                <Link to="/attendance">
+                  <Clock3 /> My Attendance Logs
+                </Link>
+              </Button>
+              <Button variant="outline" asChild className="justify-start">
+                <Link to="/leave">
+                  <Palmtree /> My Leave Ledger
+                </Link>
+              </Button>
+              <Button variant="outline" asChild className="justify-start">
+                <Link to="/payroll">
+                  <WalletCards /> My Payslips &amp; Tax
+                </Link>
+              </Button>
+            </div>
+          </Card>
+        </div>
+      </div>
+    );
+  }
+
+  // Admin / HR / Payroll / Manager Relational Overview
+  const liveAlerts = [
+    ...(quarantinedPunches.length > 0
+      ? [
+          {
+            icon: Fingerprint,
+            title: `${quarantinedPunches.length} quarantined biometric / GPS punches`,
+            description: "Requires Enroll ID mapping or geofence review",
+            to: "/attendance" as const,
+            tone: "bg-warning-soft text-warning",
+          },
+        ]
+      : []),
+    ...(cfExpiringEmployees > 0
+      ? [
+          {
+            icon: Clock3,
+            title: `${cfExpiringEmployees} employees have Carry-Forward leaves`,
+            description: "Earned Leave CF buckets expire 31 Mar 2027",
+            to: "/leave" as const,
+            tone: "bg-info-soft text-info",
+          },
+        ]
+      : []),
+    ...(belowFiftyCount > 0
+      ? [
+          {
+            icon: ShieldAlert,
+            title: `${belowFiftyCount} employee(s) below 50% Wage Rule`,
+            description: "Code on Wages Section 2(y) add-back active in Payroll",
+            to: "/payroll" as const,
+            tone: "bg-destructive/10 text-destructive",
+          },
+        ]
+      : []),
+    ...(pendingKycCount > 0
+      ? [
+          {
+            icon: UsersRound,
+            title: `${pendingKycCount} pending employee KYC / statutory reviews`,
+            description: "Verify PAN / bank docs inside 360° Profile",
+            to: "/employees" as const,
+            tone: "bg-primary-soft text-primary",
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div>
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="mb-2 flex items-center gap-2">
-            <Badge variant="success" className="rounded-full px-2.5 font-medium"><span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-success" />All systems synced</Badge>
-            <span className="text-xs text-muted-foreground">Last updated just now</span>
+            <Badge variant="success" className="rounded-full px-2.5 font-medium">
+              <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-success" />
+              Isolated Workspace · {snapshot?.company.tradeName}
+            </Badge>
+            <span className="text-xs text-muted-foreground">Live computed KPIs</span>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-[28px]">Good afternoon, Chanchal</h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">Here’s what needs your attention across ServiceDial today.</p>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-[28px]">
+            Welcome, {currentUser?.fullName ?? "Admin"}
+          </h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Real-time operational status across Org, Attendance, Leaves, and Payroll.
+          </p>
         </div>
-        <p className="text-xs font-medium text-muted-foreground">Payroll cycle · <span className="text-foreground">December 2026</span></p>
+        <p className="text-xs font-medium text-muted-foreground">
+          Active cycle ·{" "}
+          <span className="text-foreground">
+            {currentRun?.label} ({currentRun?.status})
+          </span>
+        </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label="Active Employees" value={String(activeEmployeeCount)} detail="from last month" trend="+12" icon={<UsersRound className="h-5 w-5" />} />
-        <MetricCard label="Present Today" value="231" detail="93.1% attendance rate" icon={<CalendarCheck2 className="h-5 w-5" />} />
-        <MetricCard label="Pending Leaves" value={String(pendingLeaves)} detail="requests awaiting review" icon={<Clock3 className="h-5 w-5" />} />
-        <MetricCard label="Monthly Payroll" value="₹18.64L" detail="December 2026 · draft" icon={<BadgeIndianRupee className="h-5 w-5" />} />
+        <MetricCard
+          label="Active Employees"
+          value={String(activeEmployees)}
+          detail={`of ${snapshot?.company.seatLimit ?? 500} workspace seats`}
+          icon={<UsersRound className="h-5 w-5" />}
+        />
+        <MetricCard
+          label="Present Today"
+          value={String(presentToday)}
+          detail={`${attendanceRate}% attendance rate (11 Dec)`}
+          icon={<CalendarCheck2 className="h-5 w-5" />}
+        />
+        <MetricCard
+          label="Pending Approvals"
+          value={String(pendingLeaves.length + pendingOt.length)}
+          detail={`${pendingLeaves.length} leaves · ${pendingOt.length} overtime`}
+          icon={<Clock3 className="h-5 w-5" />}
+        />
+        <MetricCard
+          label={`${currentRun?.label ?? "Monthly"} Net Payroll`}
+          value={formatINR(currentPayrollNet)}
+          detail={`${currentRun?.payslips.length ?? 0} slips · ${currentRun?.status ?? "Draft"}`}
+          icon={<BadgeIndianRupee className="h-5 w-5" />}
+        />
       </div>
 
       <Card className="mt-5 flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h2 className="font-display text-sm font-bold">Quick actions</h2>
-          <p className="mt-1 text-xs text-muted-foreground">Move routine people operations forward.</p>
+          <h2 className="font-display text-sm font-bold">Quick relational actions</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Create companies, onboard employees with auto-login IDs, or process monthly payroll.
+          </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
-          {viewMode === "Admin" ? <Button variant="outline" onClick={() => setAddEmployeeOpen(true)}><UserPlus />Add Employee</Button> : null}
-          {viewMode === "Admin" ? <Button asChild><Link to="/payroll"><Play />Run Payroll</Link></Button> : null}
-          <Button variant={viewMode === "Admin" ? "secondary" : "default"} onClick={() => setApplyLeaveOpen(true)}><CalendarPlus />Apply Leave</Button>
+          {hasPermission("org:manage") ? (
+            <Button variant="outline" onClick={() => setCreateCompanyOpen(true)}>
+              <Building2 />
+              New Company
+            </Button>
+          ) : null}
+          {hasPermission("employees:edit") ? (
+            <Button variant="outline" onClick={() => setAddEmployeeOpen(true)}>
+              <UserPlus />
+              Onboard Employee
+            </Button>
+          ) : null}
+          {hasPermission("payroll:run") ? (
+            <Button asChild>
+              <Link to="/payroll">
+                <Play />
+                Run Payroll
+              </Link>
+            </Button>
+          ) : null}
+          <Button variant="secondary" onClick={() => setApplyLeaveOpen(true)}>
+            <CalendarPlus />
+            Apply Leave
+          </Button>
         </div>
       </Card>
 
       <div className="mt-5 grid items-start gap-5 xl:grid-cols-[1.55fr_1fr]">
         <Card className="overflow-hidden">
           <div className="border-b p-5">
-            <SectionTitle title="Pending approvals" description="Requests that need a decision from you." action={<Badge variant="secondary" className="rounded-full">{approvals.length} open</Badge>} />
+            <SectionTitle
+              title="Pending approvals"
+              description="Synced across Leave Management and Overtime Ledger."
+              action={
+                <Badge variant="secondary" className="rounded-full">
+                  {pendingLeaves.length + pendingOt.length} open
+                </Badge>
+              }
+            />
           </div>
           <div className="divide-y">
-            {approvals.length ? approvals.slice(0, 5).map((approval) => (
-              <div key={approval.id} className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:px-5">
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <EmployeeAvatar name={approval.employee} />
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate text-sm font-semibold">{approval.employee}</p>
-                      <Badge variant="secondary" className="rounded-full px-2 py-0.5 text-[10px]">{approval.kind}</Badge>
+            {pendingLeaves.map((req) => {
+              const emp = empMap.get(req.employeeId);
+              const lt = ltMap.get(req.leaveTypeId);
+              return (
+                <div
+                  key={req.id}
+                  className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:px-5"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <EmployeeAvatar name={emp?.name ?? "Emp"} />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate text-sm font-semibold">{emp?.name}</p>
+                        <Badge variant="secondary" className="rounded-full px-2 py-0.5 text-[10px]">
+                          Leave · {lt?.code}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {req.fromDate} → {req.toDate} · {req.netLeaveDays}d ({req.cfSplitDays} CF +{" "}
+                        {req.newSplitDays} New)
+                      </p>
                     </div>
-                    <p className="mt-1 text-xs text-muted-foreground">{approval.title} · {approval.detail}</p>
                   </div>
+                  {hasPermission("leaves:approve") ? (
+                    <div className="flex shrink-0 gap-2 pl-12 sm:pl-0">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 border-success/25 text-success hover:bg-success-soft"
+                        onClick={() => void resolveLeave(req.id, "Approved")}
+                      >
+                        <Check />
+                        Approve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                        onClick={() => void resolveLeave(req.id, "Rejected")}
+                      >
+                        <X />
+                        Reject
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
-                <div className="flex shrink-0 gap-2 pl-12 sm:pl-0">
-                  <Button size="sm" variant="outline" className="h-8 border-success/25 text-success hover:bg-success-soft hover:text-success" onClick={() => resolveApproval(approval.id, "Approved")}><Check />Approve</Button>
-                  <Button size="sm" variant="ghost" className="h-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={() => resolveApproval(approval.id, "Rejected")}><X />Reject</Button>
+              );
+            })}
+
+            {pendingOt.map((ot) => {
+              const emp = empMap.get(ot.employeeId);
+              return (
+                <div
+                  key={ot.id}
+                  className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:px-5"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <EmployeeAvatar name={emp?.name ?? "Emp"} />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate text-sm font-semibold">{emp?.name}</p>
+                        <Badge variant="warning" className="rounded-full px-2 py-0.5 text-[10px]">
+                          Overtime ({ot.multiplier}x)
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {ot.attendanceDate} · +{ot.eligibleOtHours} hrs (
+                        {formatINR(ot.estimatedAmount)})
+                      </p>
+                    </div>
+                  </div>
+                  {hasPermission("attendance:approve") ? (
+                    <div className="flex shrink-0 gap-2 pl-12 sm:pl-0">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 border-success/25 text-success hover:bg-success-soft"
+                        onClick={() => void resolveOt(ot.id, "Approved")}
+                      >
+                        <Check />
+                        Approve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                        onClick={() => void resolveOt(ot.id, "Rejected")}
+                      >
+                        <X />
+                        Reject
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
-              </div>
-            )) : (
+              );
+            })}
+
+            {pendingLeaves.length + pendingOt.length === 0 ? (
               <div className="flex flex-col items-center px-6 py-12 text-center">
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-success-soft text-success"><CheckCircle2 className="h-6 w-6" /></span>
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-success-soft text-success">
+                  <CheckCircle2 className="h-6 w-6" />
+                </span>
                 <p className="mt-4 text-sm font-semibold">All approvals are cleared</p>
-                <p className="mt-1 text-xs text-muted-foreground">New requests will appear here.</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  New leave and overtime requests appear here live.
+                </p>
               </div>
-            )}
+            ) : null}
           </div>
-          {approvals.length > 0 ? <div className="border-t bg-muted/30 px-5 py-3"><Link to="/leave" className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline">View all requests<ArrowRight className="h-3.5 w-3.5" /></Link></div> : null}
         </Card>
 
         <Card className="overflow-hidden">
-          <div className="border-b p-5"><SectionTitle title="Alerts & exceptions" description="Issues worth reviewing before payroll." action={<AlertTriangle className="h-4 w-4 text-warning" />} /></div>
+          <div className="border-b p-5">
+            <SectionTitle
+              title="Live alerts & exceptions"
+              description="Real compliance and data-integrity checks across modules."
+              action={<AlertTriangle className="h-4 w-4 text-warning" />}
+            />
+          </div>
           <div className="divide-y">
-            {alerts.map((alert) => (
-              <div key={alert.title} className="p-5">
-                <div className="flex gap-3">
-                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${alert.tone}`}><alert.icon className="h-4 w-4" /></span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold leading-5">{alert.title}</p>
-                    <p className="mt-1 text-xs leading-5 text-muted-foreground">{alert.description}</p>
-                    <Link to={alert.to} className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">Review now<ArrowRight className="h-3 w-3" /></Link>
+            {liveAlerts.length ? (
+              liveAlerts.map((alert) => (
+                <div key={alert.title} className="p-5">
+                  <div className="flex gap-3">
+                    <span
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${alert.tone}`}
+                    >
+                      <alert.icon className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold leading-5">{alert.title}</p>
+                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                        {alert.description}
+                      </p>
+                      <Link
+                        to={alert.to}
+                        className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                      >
+                        Review now
+                        <ArrowRight className="h-3 w-3" />
+                      </Link>
+                    </div>
                   </div>
                 </div>
+              ))
+            ) : (
+              <div className="p-8 text-center text-xs text-muted-foreground">
+                Zero exceptions detected before payroll!
               </div>
-            ))}
+            )}
           </div>
           <div className="border-t bg-muted/30 px-5 py-4">
-            <div className="flex items-center justify-between text-xs"><span className="text-muted-foreground">Compliance health</span><StatusBadge status="Attention" /></div>
-            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full w-[86%] rounded-full bg-success" /></div>
-            <p className="mt-2 text-[11px] text-muted-foreground">86% of pre-payroll checks are complete</p>
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">Pre-payroll readiness</span>
+              <StatusBadge status={checklistScore >= 90 ? "Complete" : "Attention"} />
+            </div>
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full rounded-full bg-success transition-all"
+                style={{ width: `${checklistScore}%` }}
+              />
+            </div>
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              {checklistScore}% of pre-payroll checks complete for {snapshot?.company.tradeName}
+            </p>
           </div>
         </Card>
       </div>

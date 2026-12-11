@@ -51,8 +51,7 @@ const INITIAL_FORM = {
 };
 
 export function CreateCompanyDialog() {
-  const { createCompanyOpen, setCreateCompanyOpen, completeLogin, invalidateTenant } =
-    useSession();
+  const { createCompanyOpen, setCreateCompanyOpen, completeLogin, invalidateTenant } = useSession();
   const [form, setForm] = useState(INITIAL_FORM);
   const [submitting, setSubmitting] = useState(false);
 
@@ -103,7 +102,8 @@ export function CreateCompanyDialog() {
             <div>
               <DialogTitle>Register New Company Workspace</DialogTitle>
               <DialogDescription className="mt-1">
-                Step 1 of onboarding: creates an isolated multi-tenant workspace with zero cross-company visibility.
+                Step 1 of onboarding: creates an isolated multi-tenant workspace with zero
+                cross-company visibility.
               </DialogDescription>
             </div>
           </div>
@@ -133,10 +133,7 @@ export function CreateCompanyDialog() {
 
             <label className="grid gap-1.5 text-sm font-medium">
               Primary State (PT & Holidays)
-              <Select
-                value={form.state}
-                onValueChange={(state) => setForm({ ...form, state })}
-              >
+              <Select value={form.state} onValueChange={(state) => setForm({ ...form, state })}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -156,9 +153,7 @@ export function CreateCompanyDialog() {
                 required
                 maxLength={10}
                 value={form.pan}
-                onChange={(e) =>
-                  setForm({ ...form, pan: e.target.value.toUpperCase() })
-                }
+                onChange={(e) => setForm({ ...form, pan: e.target.value.toUpperCase() })}
               />
             </label>
 
@@ -168,9 +163,7 @@ export function CreateCompanyDialog() {
                 required
                 maxLength={10}
                 value={form.tan}
-                onChange={(e) =>
-                  setForm({ ...form, tan: e.target.value.toUpperCase() })
-                }
+                onChange={(e) => setForm({ ...form, tan: e.target.value.toUpperCase() })}
               />
             </label>
 
@@ -248,26 +241,21 @@ export function CreateCompanyDialog() {
                 minLength={6}
                 type="password"
                 value={form.ownerPassword}
-                onChange={(e) =>
-                  setForm({ ...form, ownerPassword: e.target.value })
-                }
+                onChange={(e) => setForm({ ...form, ownerPassword: e.target.value })}
               />
             </label>
 
             <div className="flex items-start gap-2 rounded-lg bg-primary-soft p-3 text-xs text-primary sm:col-span-2">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                Auto-seeds isolated Shifts, Leave Types, State Holiday Calendar, Code-on-Wages 50% Salary Structure, and TenantOwner RBAC role.
+                Auto-seeds isolated Shifts, Leave Types, State Holiday Calendar, Code-on-Wages 50%
+                Salary Structure, and TenantOwner RBAC role.
               </span>
             </div>
           </div>
 
           <DialogFooter className="border-t bg-muted/40 px-6 py-4 sm:space-x-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setCreateCompanyOpen(false)}
-            >
+            <Button type="button" variant="outline" onClick={() => setCreateCompanyOpen(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={submitting}>

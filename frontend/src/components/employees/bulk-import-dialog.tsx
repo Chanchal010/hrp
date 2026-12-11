@@ -41,10 +41,54 @@ const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 
 const SAMPLE_IMPORT_ROWS: Omit<ParsedRow, "error">[] = [
-  { rowNum: 1, name: "Debasis Mukherjee", email: "debasis@servicedial.in", mobile: "+919830119901", designation: "Line Supervisor", employmentType: "Permanent", doj: "2026-12-01", pan: "ABCDE3311K", ifsc: "SBIN0001829", monthlyCtc: 32000 },
-  { rowNum: 2, name: "Rituparna Ghosh", email: "rituparna@servicedial.in", mobile: "+919830119902", designation: "Retail Cashier", employmentType: "FixedTerm", doj: "2026-12-05", pan: "BCDEF4422M", ifsc: "HDFC0000104", monthlyCtc: 18500 },
-  { rowNum: 3, name: "Invalid PAN Row", email: "badpan@servicedial.in", mobile: "+919830119903", designation: "Associate", employmentType: "Permanent", doj: "2026-12-05", pan: "BADPAN12", ifsc: "HDFC0000104", monthlyCtc: 25000 },
-  { rowNum: 4, name: "Invalid IFSC Row", email: "badifsc@servicedial.in", mobile: "+919830119904", designation: "Associate", employmentType: "Permanent", doj: "2026-12-05", pan: "CDEFG5533N", ifsc: "1234", monthlyCtc: 25000 },
+  {
+    rowNum: 1,
+    name: "Debasis Mukherjee",
+    email: "debasis@servicedial.in",
+    mobile: "+919830119901",
+    designation: "Line Supervisor",
+    employmentType: "Permanent",
+    doj: "2026-12-01",
+    pan: "ABCDE3311K",
+    ifsc: "SBIN0001829",
+    monthlyCtc: 32000,
+  },
+  {
+    rowNum: 2,
+    name: "Rituparna Ghosh",
+    email: "rituparna@servicedial.in",
+    mobile: "+919830119902",
+    designation: "Retail Cashier",
+    employmentType: "FixedTerm",
+    doj: "2026-12-05",
+    pan: "BCDEF4422M",
+    ifsc: "HDFC0000104",
+    monthlyCtc: 18500,
+  },
+  {
+    rowNum: 3,
+    name: "Invalid PAN Row",
+    email: "badpan@servicedial.in",
+    mobile: "+919830119903",
+    designation: "Associate",
+    employmentType: "Permanent",
+    doj: "2026-12-05",
+    pan: "BADPAN12",
+    ifsc: "HDFC0000104",
+    monthlyCtc: 25000,
+  },
+  {
+    rowNum: 4,
+    name: "Invalid IFSC Row",
+    email: "badifsc@servicedial.in",
+    mobile: "+919830119904",
+    designation: "Associate",
+    employmentType: "Permanent",
+    doj: "2026-12-05",
+    pan: "CDEFG5533N",
+    ifsc: "1234",
+    monthlyCtc: 25000,
+  },
 ];
 
 export function BulkImportDialog({
@@ -59,9 +103,7 @@ export function BulkImportDialog({
   const [committing, setCommitting] = useState(false);
 
   function validateRows(raw: Omit<ParsedRow, "error">[]): ParsedRow[] {
-    const existingEmails = new Set(
-      (snapshot?.employees ?? []).map((e) => e.email.toLowerCase()),
-    );
+    const existingEmails = new Set((snapshot?.employees ?? []).map((e) => e.email.toLowerCase()));
     return raw.map((r) => {
       let error: string | null = null;
       if (!r.name || !r.email.includes("@")) error = "Invalid name or email";
@@ -174,7 +216,8 @@ export function BulkImportDialog({
             Bulk Employee Onboarding &amp; Account Provisioning
           </DialogTitle>
           <DialogDescription>
-            Validates PAN, IFSC, email uniqueness, and auto-creates login accounts (`python-calamine` backend ready).
+            Validates PAN, IFSC, email uniqueness, and auto-creates login accounts
+            (`python-calamine` backend ready).
           </DialogDescription>
         </DialogHeader>
 
@@ -256,9 +299,7 @@ export function BulkImportDialog({
             disabled={validRows.length === 0 || committing}
             onClick={() => void commitValid()}
           >
-            {committing
-              ? "Importing..."
-              : `Import ${validRows.length} Valid Employees`}
+            {committing ? "Importing..." : `Import ${validRows.length} Valid Employees`}
           </Button>
         </DialogFooter>
       </DialogContent>

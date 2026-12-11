@@ -50,21 +50,16 @@ export function EmployeeProfileSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } =
-    useSession();
+  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } = useSession();
   const [piiVisible, setPiiVisible] = useState(false);
-  const [relievingDate, setRelievingDate] = useState(
-    employee?.relievingDate ?? "2026-12-31",
-  );
+  const [relievingDate, setRelievingDate] = useState(employee?.relievingDate ?? "2026-12-31");
 
   if (!employee || !snapshot) return null;
 
   const dept = snapshot.departments.find((d) => d.id === employee.departmentId);
   const loc = snapshot.locations.find((l) => l.id === employee.locationId);
   const shift = snapshot.shifts.find((s) => s.id === employee.shiftId);
-  const struct = snapshot.salaryStructures.find(
-    (s) => s.id === employee.salaryStructureId,
-  );
+  const struct = snapshot.salaryStructures.find((s) => s.id === employee.salaryStructureId);
   const linkedUser = snapshot.users.find((u) => u.id === employee.userId);
   const manager = snapshot.employees.find((e) => e.id === employee.reportsToId);
 
@@ -78,12 +73,7 @@ export function EmployeeProfileSheet({
   async function handleRevealPii() {
     if (!currentUser) return;
     if (!piiVisible) {
-      await hrmsApi.logPiiReveal(
-        activeTenantId,
-        currentUser,
-        employee!.id,
-        "PAN & Bank Account",
-      );
+      await hrmsApi.logPiiReveal(activeTenantId, currentUser, employee!.id, "PAN & Bank Account");
       await invalidateTenant();
       toast.info("Sensitive PII revealed", {
         description: "Recorded in immutable CERT-In Audit Trail.",
@@ -234,7 +224,8 @@ export function EmployeeProfileSheet({
               <div>
                 <p className="font-semibold">Encrypted Payroll &amp; Bank Identifiers</p>
                 <p className="text-xs text-muted-foreground">
-                  Masked by default under DPDP data minimization; revealing records an Audit Log event.
+                  Masked by default under DPDP data minimization; revealing records an Audit Log
+                  event.
                 </p>
               </div>
               {hasPermission("employees:pii_reveal") ? (
@@ -279,7 +270,9 @@ export function EmployeeProfileSheet({
                 Effective Holiday Precedence
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                Active Calendar: <strong className="text-foreground">{holidayInfo.calendar?.name}</strong> (Resolved via <Badge variant="secondary">{holidayInfo.sourceTier}</Badge>)
+                Active Calendar:{" "}
+                <strong className="text-foreground">{holidayInfo.calendar?.name}</strong> (Resolved
+                via <Badge variant="secondary">{holidayInfo.sourceTier}</Badge>)
               </p>
               {hasPermission("employees:edit") ? (
                 <label className="mt-3 grid gap-1.5 text-xs font-medium">
@@ -318,9 +311,7 @@ export function EmployeeProfileSheet({
             <div className="grid gap-3 rounded-xl border p-4 sm:grid-cols-2">
               <div>
                 <p className="text-xs text-muted-foreground">Monthly CTC</p>
-                <p className="font-display text-xl font-bold">
-                  {formatINR(employee.monthlyCtc)}
-                </p>
+                <p className="font-display text-xl font-bold">{formatINR(employee.monthlyCtc)}</p>
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Salary Structure</p>
@@ -355,11 +346,15 @@ export function EmployeeProfileSheet({
                 <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
                   <div>
                     <span className="text-muted-foreground">Login Email / Code:</span>{" "}
-                    <strong className="font-mono">{linkedUser.email} / {employee.code}</strong>
+                    <strong className="font-mono">
+                      {linkedUser.email} / {employee.code}
+                    </strong>
                   </div>
                   <div>
                     <span className="text-muted-foreground">RBAC Role &amp; Scope:</span>{" "}
-                    <strong>{linkedUser.role} ({linkedUser.scope})</strong>
+                    <strong>
+                      {linkedUser.role} ({linkedUser.scope})
+                    </strong>
                   </div>
                 </div>
               ) : null}
@@ -372,11 +367,7 @@ export function EmployeeProfileSheet({
                   KYC Documents (Cloudflare R2 Offload)
                 </div>
                 {hasPermission("employees:edit") ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => void simulateKycUpload("PAN")}
-                  >
+                  <Button size="sm" variant="outline" onClick={() => void simulateKycUpload("PAN")}>
                     <Upload />
                     Upload PAN PDF
                   </Button>
@@ -400,7 +391,8 @@ export function EmployeeProfileSheet({
                   ))
                 ) : (
                   <p className="text-muted-foreground">
-                    No KYC files attached yet. Presigned upload stores directly in R2 (0 MB VPS disk bloat).
+                    No KYC files attached yet. Presigned upload stores directly in R2 (0 MB VPS disk
+                    bloat).
                   </p>
                 )}
               </div>

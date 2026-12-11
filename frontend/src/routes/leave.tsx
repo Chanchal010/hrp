@@ -80,9 +80,7 @@ function LeavePage() {
   const allApplications = snapshot?.leaveApplications ?? [];
   const allLedger = snapshot?.leaveLedger ?? [];
   const lockedMonths = new Set(
-    (snapshot?.payrollRuns ?? [])
-      .filter((r) => r.status === "Locked")
-      .map((r) => r.monthKey),
+    (snapshot?.payrollRuns ?? []).filter((r) => r.status === "Locked").map((r) => r.monthKey),
   );
 
   const selfEmpId = currentUser?.employeeId ?? employees[0]?.id ?? "";
@@ -91,12 +89,7 @@ function LeavePage() {
 
   const balances =
     snapshot && viewBalEmpId
-      ? getLeaveBalancesForEmployee(
-          viewBalEmpId,
-          leaveTypes,
-          snapshot.leaveAllocations,
-          allLedger,
-        )
+      ? getLeaveBalancesForEmployee(viewBalEmpId, leaveTypes, snapshot.leaveAllocations, allLedger)
       : [];
 
   const empMap = new Map(employees.map((e) => [e.id, e]));
@@ -106,9 +99,7 @@ function LeavePage() {
     ? allApplications.filter((a) => a.employeeId === selfEmpId)
     : allApplications;
 
-  const scopedLedger = isSelfOnly
-    ? allLedger.filter((l) => l.employeeId === selfEmpId)
-    : allLedger;
+  const scopedLedger = isSelfOnly ? allLedger.filter((l) => l.employeeId === selfEmpId) : allLedger;
 
   // Reject reason dialog state
   const [rejectId, setRejectId] = useState<string | null>(null);
@@ -224,18 +215,14 @@ function LeavePage() {
           return (
             <Card key={b.leaveType.id} className="p-5">
               <div className="flex items-center justify-between">
-                <p className="text-sm font-medium text-muted-foreground">
-                  {b.leaveType.name}
-                </p>
+                <p className="text-sm font-medium text-muted-foreground">{b.leaveType.name}</p>
                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-soft text-primary">
                   <Icon className="h-4 w-4" />
                 </span>
               </div>
               <div className="mt-3 flex items-baseline gap-2">
                 <span className="font-display text-[28px] font-bold leading-none tabular-nums">
-                  {b.leaveType.isLwp
-                    ? Math.abs(b.newAvailable)
-                    : b.totalAvailable}
+                  {b.leaveType.isLwp ? Math.abs(b.newAvailable) : b.totalAvailable}
                 </span>
                 <span className="text-xs text-muted-foreground">
                   {b.leaveType.isLwp
@@ -264,12 +251,8 @@ function LeavePage() {
           <TabsTrigger value="requests">
             Leave Requests {pendingCount > 0 ? `(${pendingCount} Pending)` : ""}
           </TabsTrigger>
-          <TabsTrigger value="ledger">
-            Immutable Leave Ledger ({scopedLedger.length})
-          </TabsTrigger>
-          <TabsTrigger value="policies">
-            Policies &amp; Rules ({leaveTypes.length})
-          </TabsTrigger>
+          <TabsTrigger value="ledger">Immutable Leave Ledger ({scopedLedger.length})</TabsTrigger>
+          <TabsTrigger value="policies">Policies &amp; Rules ({leaveTypes.length})</TabsTrigger>
         </TabsList>
 
         <TabsContent value="requests">
@@ -299,8 +282,7 @@ function LeavePage() {
                   {scopedApplications.map((req) => {
                     const emp = empMap.get(req.employeeId);
                     const lt = ltMap.get(req.leaveTypeId);
-                    const isLockedPayroll =
-                      lt?.isLwp && lockedMonths.has(req.fromDate.slice(0, 7));
+                    const isLockedPayroll = lt?.isLwp && lockedMonths.has(req.fromDate.slice(0, 7));
                     return (
                       <TableRow key={req.id}>
                         <TableCell>
@@ -465,7 +447,9 @@ function LeavePage() {
                     <TableCell className="font-semibold">
                       {lt.code} · {lt.name}
                     </TableCell>
-                    <TableCell>{lt.isLwp ? "Unlimited (Unpaid)" : `${lt.annualQuota} days`}</TableCell>
+                    <TableCell>
+                      {lt.isLwp ? "Unlimited (Unpaid)" : `${lt.annualQuota} days`}
+                    </TableCell>
                     <TableCell>
                       <Badge variant={lt.includeHolidaysSandwich ? "warning" : "secondary"}>
                         {lt.includeHolidaysSandwich ? "Includes Holidays" : "Excludes Holidays"}
@@ -478,9 +462,7 @@ function LeavePage() {
                         : "Lapses at FY end"}
                     </TableCell>
                     <TableCell className="text-xs">
-                      {lt.isEncashable
-                        ? `Yes (Retain min ${lt.nonEncashableMinBalance}d)`
-                        : "No"}
+                      {lt.isEncashable ? `Yes (Retain min ${lt.nonEncashableMinBalance}d)` : "No"}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -529,7 +511,8 @@ function LeavePage() {
           <DialogHeader>
             <DialogTitle>Queue Earned Leave Encashment to Payroll</DialogTitle>
             <DialogDescription>
-              Deducts from New Earned Leave balance and injects payout directly into the selected Draft Payroll Run.
+              Deducts from New Earned Leave balance and injects payout directly into the selected
+              Draft Payroll Run.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleEncashSubmit} className="space-y-4">
@@ -537,9 +520,7 @@ function LeavePage() {
               Employee
               <Select
                 value={encashForm.employeeId || employees[0]?.id || ""}
-                onValueChange={(employeeId) =>
-                  setEncashForm({ ...encashForm, employeeId })
-                }
+                onValueChange={(employeeId) => setEncashForm({ ...encashForm, employeeId })}
               >
                 <SelectTrigger>
                   <SelectValue />
@@ -567,9 +548,7 @@ function LeavePage() {
               Target Payroll Cycle
               <Select
                 value={encashForm.payrollMonth}
-                onValueChange={(payrollMonth) =>
-                  setEncashForm({ ...encashForm, payrollMonth })
-                }
+                onValueChange={(payrollMonth) => setEncashForm({ ...encashForm, payrollMonth })}
               >
                 <SelectTrigger>
                   <SelectValue />

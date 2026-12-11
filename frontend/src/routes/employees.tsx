@@ -22,8 +22,21 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSession } from "@/context/session-context";
 import { formatINR } from "@/lib/domain-engine";
@@ -36,13 +49,8 @@ export const Route = createFileRoute("/employees")({
 const PAGE_SIZE = 25;
 
 function EmployeesPage() {
-  const {
-    snapshot,
-    hasPermission,
-    directorySearch,
-    setDirectorySearch,
-    setAddEmployeeOpen,
-  } = useSession();
+  const { snapshot, hasPermission, directorySearch, setDirectorySearch, setAddEmployeeOpen } =
+    useSession();
 
   const [statusFilter, setStatusFilter] = useState("All");
   const [deptFilter, setDeptFilter] = useState("All");
@@ -73,9 +81,10 @@ function EmployeesPage() {
   const filtered = allEmployees.filter((emp) => {
     const deptName = deptById.get(emp.departmentId) ?? "";
     const locName = locById.get(emp.locationId)?.city ?? "";
-    const matchesSearch = `${emp.name} ${emp.code} ${emp.email} ${emp.designation} ${deptName} ${locName}`
-      .toLowerCase()
-      .includes(directorySearch.toLowerCase());
+    const matchesSearch =
+      `${emp.name} ${emp.code} ${emp.email} ${emp.designation} ${deptName} ${locName}`
+        .toLowerCase()
+        .includes(directorySearch.toLowerCase());
     const matchesStatus = statusFilter === "All" || emp.status === statusFilter;
     const matchesDept = deptFilter === "All" || emp.departmentId === deptFilter;
     const matchesType = typeFilter === "All" || emp.employmentType === typeFilter;
@@ -85,10 +94,7 @@ function EmployeesPage() {
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
-  const paginated = filtered.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE,
-  );
+  const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   const selectedEmployee: EmployeeRecord | null =
     allEmployees.find((e) => e.id === selectedEmpId) ?? null;
@@ -147,15 +153,11 @@ function EmployeesPage() {
 
       <Tabs defaultValue="directory" className="space-y-5">
         <TabsList>
-          <TabsTrigger value="directory">
-            Employee Directory ({allEmployees.length})
-          </TabsTrigger>
+          <TabsTrigger value="directory">Employee Directory ({allEmployees.length})</TabsTrigger>
           <TabsTrigger value="departments">
             Departments &amp; Approvers ({departments.length})
           </TabsTrigger>
-          <TabsTrigger value="locations">
-            Locations &amp; Holidays ({locations.length})
-          </TabsTrigger>
+          <TabsTrigger value="locations">Locations &amp; Holidays ({locations.length})</TabsTrigger>
         </TabsList>
 
         <TabsContent value="directory" className="space-y-5">
@@ -179,9 +181,7 @@ function EmployeesPage() {
               }}
             >
               <p className="text-xs font-medium text-muted-foreground">On Notice Period</p>
-              <p className="mt-2 font-display text-2xl font-bold text-warning">
-                {noticeCount}
-              </p>
+              <p className="mt-2 font-display text-2xl font-bold text-warning">{noticeCount}</p>
             </Card>
             <Card
               className="cursor-pointer p-4 transition-colors hover:bg-muted/30"
@@ -203,9 +203,7 @@ function EmployeesPage() {
               <p className="text-xs font-medium text-muted-foreground">
                 Pending KYC / Docs {kycOnlyFilter ? "(Filtered)" : ""}
               </p>
-              <p className="mt-2 font-display text-2xl font-bold text-info">
-                {pendingKycCount}
-              </p>
+              <p className="mt-2 font-display text-2xl font-bold text-info">{pendingKycCount}</p>
             </Card>
           </div>
 
@@ -332,7 +330,9 @@ function EmployeesPage() {
                         )}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                        {emp.reportsToId ? empById.get(emp.reportsToId)?.name ?? "—" : "Executive"}
+                        {emp.reportsToId
+                          ? (empById.get(emp.reportsToId)?.name ?? "—")
+                          : "Executive"}
                       </TableCell>
                       <TableCell className="whitespace-nowrap font-semibold tabular-nums">
                         {formatINR(emp.monthlyCtc)}

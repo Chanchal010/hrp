@@ -68,12 +68,7 @@ export function nowIstTimestamp(): string {
 }
 
 /** Haversine distance in meters between two WGS84 coordinates. */
-export function haversineMeters(
-  lat1: number,
-  lon1: number,
-  lat2: number,
-  lon2: number,
-): number {
+export function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6_371_000;
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const dLat = toRad(lat2 - lat1);
@@ -130,9 +125,7 @@ export function resolveHolidayCalendarForEmployee(
   asOfDate: string,
 ): { calendar: HolidayCalendar | null; sourceTier: string } {
   const activeOnDate = assignments.filter(
-    (a) =>
-      a.effectiveFrom <= asOfDate &&
-      (a.effectiveTo === null || a.effectiveTo >= asOfDate),
+    (a) => a.effectiveFrom <= asOfDate && (a.effectiveTo === null || a.effectiveTo >= asOfDate),
   );
 
   const byTier: Array<{
@@ -152,9 +145,7 @@ export function resolveHolidayCalendarForEmployee(
             effectiveFrom: employee.dateOfJoining,
             effectiveTo: null,
           }
-        : activeOnDate.find(
-            (a) => a.targetType === "Employee" && a.targetId === employee.id,
-          ),
+        : activeOnDate.find((a) => a.targetType === "Employee" && a.targetId === employee.id),
     },
     {
       tier: "Location Branch",
@@ -165,8 +156,7 @@ export function resolveHolidayCalendarForEmployee(
     {
       tier: "Department",
       match: activeOnDate.find(
-        (a) =>
-          a.targetType === "Department" && a.targetId === employee.departmentId,
+        (a) => a.targetType === "Department" && a.targetId === employee.departmentId,
       ),
     },
     {
@@ -259,22 +249,16 @@ export function getLeaveBalancesForEmployee(
   cfExpiryDate: string | null;
 }> {
   return leaveTypes.map((lt) => {
-    const entries = ledger.filter(
-      (e) => e.employeeId === employeeId && e.leaveTypeId === lt.id,
-    );
+    const entries = ledger.filter((e) => e.employeeId === employeeId && e.leaveTypeId === lt.id);
     const cfAvailable = Math.max(
       0,
-      entries
-        .filter((e) => e.bucket === "CF")
-        .reduce((acc, e) => acc + e.deltaDays, 0),
+      entries.filter((e) => e.bucket === "CF").reduce((acc, e) => acc + e.deltaDays, 0),
     );
     const newRaw = entries
       .filter((e) => e.bucket === "New")
       .reduce((acc, e) => acc + e.deltaDays, 0);
     const newAvailable = lt.allowNegative || lt.isLwp ? newRaw : Math.max(0, newRaw);
-    const alloc = allocations.find(
-      (a) => a.employeeId === employeeId && a.leaveTypeId === lt.id,
-    );
+    const alloc = allocations.find((a) => a.employeeId === employeeId && a.leaveTypeId === lt.id);
     return {
       leaveType: lt,
       cfAvailable: Number(cfAvailable.toFixed(2)),
@@ -317,9 +301,7 @@ export function calculateLeavePreview(params: {
     };
   }
 
-  const holidayMap = new Map(
-    (params.calendar?.entries ?? []).map((e) => [e.date, e]),
-  );
+  const holidayMap = new Map((params.calendar?.entries ?? []).map((e) => [e.date, e]));
 
   let calendarDays = 0;
   let excludedHolidays = 0;
@@ -331,19 +313,11 @@ export function calculateLeavePreview(params: {
     calendarDays += 1;
     const holiday = holidayMap.get(iso);
     const dayWeight =
-      holiday && !params.leaveType.includeHolidaysSandwich
-        ? holiday.isHalfDay
-          ? 0.5
-          : 0
-        : 1;
+      holiday && !params.leaveType.includeHolidaysSandwich ? (holiday.isHalfDay ? 0.5 : 0) : 1;
     if (holiday && !params.leaveType.includeHolidaysSandwich) {
       excludedHolidays += holiday.isHalfDay ? 0.5 : 1;
     }
-    if (
-      dayWeight > 0 &&
-      params.cfExpiryDate &&
-      iso <= params.cfExpiryDate
-    ) {
+    if (dayWeight > 0 && params.cfExpiryDate && iso <= params.cfExpiryDate) {
       daysBeforeOrOnCfExpiry += dayWeight;
     }
     cursor.setDate(cursor.getDate() + 1);
@@ -351,8 +325,7 @@ export function calculateLeavePreview(params: {
 
   let netLeaveDays = calendarDays - excludedHolidays;
   if (params.isHalfDay) {
-    const targetHalfDate =
-      params.fromDate === params.toDate ? params.fromDate : params.halfDayDate;
+    const targetHalfDate = params.fromDate === params.toDate ? params.fromDate : params.halfDayDate;
     if (!targetHalfDate || targetHalfDate < params.fromDate || targetHalfDate > params.toDate) {
       return {
         calendarDays,
@@ -409,10 +382,7 @@ export function calculateLeavePreview(params: {
 }
 
 /** West Bengal Professional Tax slabs (Date-Versioned: Oct 1, 2026 vs Legacy Pre-Oct 2026). */
-export function computeWestBengalPt(
-  monthlyGross: number,
-  payrollPeriodEnd: string,
-): number {
+export function computeWestBengalPt(monthlyGross: number, payrollPeriodEnd: string): number {
   if (monthlyGross <= 0) return 0;
   // Amended WB PT effective 2026-10-01
   if (payrollPeriodEnd >= "2026-10-01") {
@@ -563,13 +533,9 @@ export function computeEmployeePayslip(params: {
     : basicEarned;
 
   // EPF: 12% on capped ₹15,000 or full statutory wage base
-  const epfEligibleWage = emp.capEpfAt15k
-    ? Math.min(statutoryWageBase, 15_000)
-    : statutoryWageBase;
+  const epfEligibleWage = emp.capEpfAt15k ? Math.min(statutoryWageBase, 15_000) : statutoryWageBase;
   const epfEmployee =
-    emp.employmentType === "Contract" && !emp.uan
-      ? 0
-      : Math.round(epfEligibleWage * 0.12);
+    emp.employmentType === "Contract" && !emp.uan ? 0 : Math.round(epfEligibleWage * 0.12);
   const epfEmployerEps =
     epfEmployee > 0 ? Math.round(Math.min(epfEligibleWage, 15_000) * 0.0833) : 0;
   const epfEmployerEpf = Math.max(0, epfEmployee - epfEmployerEps);
@@ -605,20 +571,14 @@ export function computeEmployeePayslip(params: {
         )
       : computeAnnualNewRegimeTax(projectedAnnualGross);
 
-  const ytdTaxPaidBefore =
-    emp.prevEmployerTdsPaid + (params.ytdTaxPaidBefore ?? 0);
+  const ytdTaxPaidBefore = emp.prevEmployerTdsPaid + (params.ytdTaxPaidBefore ?? 0);
   const monthlyTds = Math.max(
     0,
     Math.round((annualTaxProjected - ytdTaxPaidBefore) / Math.max(1, remainingFyMonths)),
   );
 
   const totalDeductions =
-    epfEmployee +
-    esicEmployee +
-    professionalTax +
-    lwfEmployee +
-    monthlyTds +
-    loanOrAdvanceRecovery;
+    epfEmployee + esicEmployee + professionalTax + lwfEmployee + monthlyTds + loanOrAdvanceRecovery;
   const netPay = grossEarned - totalDeductions;
 
   return {

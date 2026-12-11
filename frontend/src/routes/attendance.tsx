@@ -23,7 +23,13 @@ import { EmployeeAvatar, PageHeader, SectionTitle, StatusBadge } from "@/compone
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
@@ -31,7 +37,14 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSession } from "@/context/session-context";
 import { hrmsApi } from "@/services/hrms-api";
@@ -83,8 +96,7 @@ function AttendancePage() {
   });
 
   const quarantinedCount = rawPunches.filter((p) => Boolean(p.quarantineReason)).length;
-  const pendingOtCount =
-    snapshot?.overtime.filter((o) => o.status === "Pending").length ?? 0;
+  const pendingOtCount = snapshot?.overtime.filter((o) => o.status === "Pending").length ?? 0;
 
   async function doMobilePunch(simulateSpoof = false) {
     if (!currentUser || !selfEmp || !selfBranch) return;
@@ -158,8 +170,7 @@ function AttendancePage() {
           <TabsTrigger value="shifts">Shifts &amp; Roster ({shifts.length})</TabsTrigger>
           {hasPermission("attendance:devices") ? (
             <TabsTrigger value="devices">
-              Biometric &amp; Quarantine{" "}
-              {quarantinedCount > 0 ? `(${quarantinedCount})` : ""}
+              Biometric &amp; Quarantine {quarantinedCount > 0 ? `(${quarantinedCount})` : ""}
             </TabsTrigger>
           ) : null}
           <TabsTrigger value="overtime">
@@ -176,7 +187,8 @@ function AttendancePage() {
                 </span>
                 <div>
                   <p className="font-semibold text-foreground">
-                    Assigned Branch Geofence: {selfBranch.name} ({selfBranch.geofenceRadiusMeters}m radius)
+                    Assigned Branch Geofence: {selfBranch.name} ({selfBranch.geofenceRadiusMeters}m
+                    radius)
                   </p>
                   <p className="text-muted-foreground">
                     Shift: {shiftMap.get(selfEmp.shiftId)?.name} (
@@ -223,9 +235,7 @@ function AttendancePage() {
                 present
               </span>
               <span>
-                <strong className="text-warning">
-                  {filtered.filter((a) => a.isLate).length}
-                </strong>{" "}
+                <strong className="text-warning">{filtered.filter((a) => a.isLate).length}</strong>{" "}
                 late
               </span>
               <span>
@@ -314,11 +324,7 @@ function AttendancePage() {
                       <TableCell>
                         <StatusBadge
                           status={
-                            rec.isLate
-                              ? "Late"
-                              : rec.status === "OnLeave"
-                                ? "On leave"
-                                : rec.status
+                            rec.isLate ? "Late" : rec.status === "OnLeave" ? "On leave" : rec.status
                           }
                         />
                       </TableCell>
@@ -367,8 +373,7 @@ function AttendancePage() {
           <SheetHeader className="border-b pb-4">
             <SheetTitle>Punch Timeline &amp; Shift Pairing</SheetTitle>
             <SheetDescription>
-              {inspectedEmp?.name} ({inspectedEmp?.code}) ·{" "}
-              {inspectRecord?.attendanceDate}
+              {inspectedEmp?.name} ({inspectedEmp?.code}) · {inspectRecord?.attendanceDate}
             </SheetDescription>
           </SheetHeader>
           <div className="space-y-4 py-4 text-xs">
@@ -389,9 +394,7 @@ function AttendancePage() {
                   >
                     <div>
                       <div className="flex items-center gap-2">
-                        <Badge variant={p.logType === "IN" ? "success" : "info"}>
-                          {p.logType}
-                        </Badge>
+                        <Badge variant={p.logType === "IN" ? "success" : "info"}>{p.logType}</Badge>
                         <span className="font-mono font-semibold">
                           {p.deviceTimestampIst.slice(0, 16).replace("T", " ")} IST
                         </span>

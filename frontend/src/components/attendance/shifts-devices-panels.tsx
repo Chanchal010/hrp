@@ -47,8 +47,7 @@ import {
 } from "@/components/ui/table";
 
 export function ShiftsTab() {
-  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } =
-    useSession();
+  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } = useSession();
   const canApprove = hasPermission("attendance:approve");
 
   const shifts = snapshot?.shifts ?? [];
@@ -120,7 +119,8 @@ export function ShiftsTab() {
               Shift Definitions &amp; Midnight-Crossing Rules
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Enforces &lt;24h circular validation; overnight shifts attribute post-midnight OUT punches to shift start date.
+              Enforces &lt;24h circular validation; overnight shifts attribute post-midnight OUT
+              punches to shift start date.
             </p>
           </div>
           {canApprove ? (
@@ -146,7 +146,11 @@ export function ShiftsTab() {
               <TableRow key={s.id}>
                 <TableCell className="font-semibold">
                   <span className="inline-flex items-center gap-2">
-                    {s.isOvernight ? <Moon className="h-3.5 w-3.5 text-info" /> : <Clock3 className="h-3.5 w-3.5 text-primary" />}
+                    {s.isOvernight ? (
+                      <Moon className="h-3.5 w-3.5 text-info" />
+                    ) : (
+                      <Clock3 className="h-3.5 w-3.5 text-primary" />
+                    )}
                     {s.name}
                   </span>
                 </TableCell>
@@ -272,9 +276,7 @@ export function ShiftsTab() {
                   type="number"
                   min={0}
                   value={form.checkinBufferBeforeMin}
-                  onChange={(e) =>
-                    setForm({ ...form, checkinBufferBeforeMin: e.target.value })
-                  }
+                  onChange={(e) => setForm({ ...form, checkinBufferBeforeMin: e.target.value })}
                 />
               </label>
               <label className="grid gap-1 text-xs font-medium">
@@ -283,9 +285,7 @@ export function ShiftsTab() {
                   type="number"
                   min={0}
                   value={form.checkoutBufferAfterMin}
-                  onChange={(e) =>
-                    setForm({ ...form, checkoutBufferAfterMin: e.target.value })
-                  }
+                  onChange={(e) => setForm({ ...form, checkoutBufferAfterMin: e.target.value })}
                 />
               </label>
             </div>
@@ -305,9 +305,7 @@ export function ShiftsTab() {
               <span>Allow Overtime after standard hours</span>
               <Switch
                 checked={form.allowOvertime}
-                onCheckedChange={(allowOvertime) =>
-                  setForm({ ...form, allowOvertime })
-                }
+                onCheckedChange={(allowOvertime) => setForm({ ...form, allowOvertime })}
               />
             </label>
             <DialogFooter>
@@ -326,16 +324,13 @@ export function ShiftsTab() {
 }
 
 export function BiometricDevicesTab() {
-  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } =
-    useSession();
+  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } = useSession();
   const canManage = hasPermission("attendance:devices");
 
   const devices = snapshot?.biometricDevices ?? [];
   const locations = snapshot?.locations ?? [];
   const employees = snapshot?.employees ?? [];
-  const quarantined = (snapshot?.rawPunches ?? []).filter((p) =>
-    Boolean(p.quarantineReason),
-  );
+  const quarantined = (snapshot?.rawPunches ?? []).filter((p) => Boolean(p.quarantineReason));
 
   const [devModalOpen, setDevModalOpen] = useState(false);
   const [devForm, setDevForm] = useState({
@@ -389,7 +384,8 @@ export function BiometricDevicesTab() {
               ZKTeco / eSSL ADMS Biometric Devices (`/iclock/cdata`)
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Only whitelisted Serial Numbers (`SN`) are accepted; offline device bursts deduplicate safely.
+              Only whitelisted Serial Numbers (`SN`) are accepted; offline device bursts deduplicate
+              safely.
             </p>
           </div>
           {canManage ? (
@@ -446,7 +442,8 @@ export function BiometricDevicesTab() {
             ) : (
               <TableRow>
                 <TableCell colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
-                  No biometric hardware registered for this tenant. Mobile GPS &amp; Web punch remain active.
+                  No biometric hardware registered for this tenant. Mobile GPS &amp; Web punch
+                  remain active.
                 </TableCell>
               </TableRow>
             )}
@@ -463,7 +460,8 @@ export function BiometricDevicesTab() {
                 Quarantine &amp; Unmapped Punch Queue ({quarantined.length})
               </h3>
               <p className="text-xs text-muted-foreground">
-                Holds biometric punches with unknown Enroll IDs or GPS geofence / clock-drift exceptions instead of dropping logs.
+                Holds biometric punches with unknown Enroll IDs or GPS geofence / clock-drift
+                exceptions instead of dropping logs.
               </p>
             </div>
           </div>
@@ -540,9 +538,7 @@ export function BiometricDevicesTab() {
               <Input
                 required
                 value={devForm.serialNumber}
-                onChange={(e) =>
-                  setDevForm({ ...devForm, serialNumber: e.target.value })
-                }
+                onChange={(e) => setDevForm({ ...devForm, serialNumber: e.target.value })}
                 placeholder="e.g. ZK-SL-9921"
               />
             </label>
@@ -559,9 +555,7 @@ export function BiometricDevicesTab() {
               Branch Location
               <Select
                 value={devForm.locationId || locations[0]?.id || ""}
-                onValueChange={(locationId) =>
-                  setDevForm({ ...devForm, locationId })
-                }
+                onValueChange={(locationId) => setDevForm({ ...devForm, locationId })}
               >
                 <SelectTrigger>
                   <SelectValue />
@@ -589,8 +583,7 @@ export function BiometricDevicesTab() {
 }
 
 export function OvertimeTab() {
-  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } =
-    useSession();
+  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } = useSession();
   const canApprove = hasPermission("attendance:approve");
   const overtime = snapshot?.overtime ?? [];
   const employees = snapshot?.employees ?? [];
@@ -614,7 +607,8 @@ export function OvertimeTab() {
           Overtime Ledger &amp; Statutory Multipliers
         </h2>
         <p className="mt-1 text-xs text-muted-foreground">
-          Approved hours automatically feed Step 2 of Payroll Run; entries lock permanently after payroll lock.
+          Approved hours automatically feed Step 2 of Payroll Run; entries lock permanently after
+          payroll lock.
         </p>
       </div>
       <Table>
@@ -636,9 +630,7 @@ export function OvertimeTab() {
               const emp = empById.get(o.employeeId);
               return (
                 <TableRow key={o.id}>
-                  <TableCell className="font-semibold">
-                    {emp?.name ?? "Employee"}
-                  </TableCell>
+                  <TableCell className="font-semibold">{emp?.name ?? "Employee"}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">
                     {o.attendanceDate}
                   </TableCell>
@@ -657,9 +649,7 @@ export function OvertimeTab() {
                     {formatINR(o.estimatedAmount)}
                   </TableCell>
                   <TableCell>
-                    <StatusBadge
-                      status={o.status === "LockedPaid" ? "Paid" : o.status}
-                    />
+                    <StatusBadge status={o.status === "LockedPaid" ? "Paid" : o.status} />
                   </TableCell>
                   <TableCell className="text-right">
                     {canApprove && o.status === "Pending" ? (

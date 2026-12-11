@@ -73,4 +73,11 @@
 ---
 
 ## 4. Changelog of Completed Frontend Milestones
-* **Phase 0 (Pending Verification):** Workspace & Vite SPA initialization.
+* **Phase 0:** Pure static Vite SPA conversion (Nitro/SSR/recharts stripped, TanStack Router + Query v5 + Vitest green).
+* **Phase 1:** Multi-Tenant Company Creation & Switcher, `/login` + MFA/Lockout + Demo Persona Login, Org Departments/Approvers (cycle guard) & Branch Geofences/Holiday Calendars.
+* **Phase 2:** Unified 4-step Employee Onboarding + Auto-Login ID/Role Creation, 360° Profile Sheet with audited PII reveal & R2 KYC upload, Bulk CSV Validation Modal.
+* **Phase 3:** Daily Register, Mobile GPS Haversine Punch + Spoof Quarantine trigger, Overnight Shift definitions (`<1440m` guard), ADMS `/iclock/cdata` Device Registry & Quarantine mapping, Overtime multipliers.
+* **Phase 4:** Leave Policies (Sandwich rule, Half-Day, CF Expiry), Apply Leave live FIFO bucket preview, Immutable Leave Ledger, Payroll-Lock protection, and Encashment payout queuing.
+* **Phase 5:** 4-Step Payroll Wizard, 50% Wage Rule Add-Back, Date-versioned WB PT (Oct 2026 + Legacy), EPF/ESIC/LWF, New vs Old Tax YTD TDS smoothing, Typst-matching Payslip Modal, Bank NEFT/EPFO ECR exports, and Exit FnF Gratuity (`1-Yr FTE` / `5-Yr Perm`).
+* **Phase 6:** Access & Settings (Provisioned Employee User Accounts management, RBAC Matrix, Session Token Revocation, 180-Day CERT-In Audit Log with JSON Before/After Diff viewer).
+* **Phase 7:** Live Computed Relational Overview Dashboard + Dedicated Employee Self-Service View + Vendor Code-Splitting.

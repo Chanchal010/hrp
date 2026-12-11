@@ -66,8 +66,7 @@ export function ApplyLeaveDialog() {
   }, [applyLeaveOpen, isSelfOnly, selfEmpId, leaveTypes]);
 
   const emp =
-    employees.find((e) => e.id === (isSelfOnly ? selfEmpId : form.employeeId)) ??
-    employees[0];
+    employees.find((e) => e.id === (isSelfOnly ? selfEmpId : form.employeeId)) ?? employees[0];
   const lt = leaveTypes.find((l) => l.id === form.leaveTypeId) ?? leaveTypes[0];
 
   const balances =
@@ -91,20 +90,18 @@ export function ApplyLeaveDialog() {
         )
       : { calendar: null, sourceTier: "Default" };
 
-  const preview =
-    lt
-      ? calculateLeavePreview({
-          fromDate: form.fromDate,
-          toDate: form.toDate,
-          isHalfDay: form.isHalfDay,
-          halfDayDate:
-            form.fromDate === form.toDate ? form.fromDate : form.halfDayDate,
-          leaveType: lt,
-          calendar: calInfo.calendar,
-          cfBalance: activeBal?.cfAvailable ?? 0,
-          cfExpiryDate: activeBal?.cfExpiryDate ?? null,
-        })
-      : null;
+  const preview = lt
+    ? calculateLeavePreview({
+        fromDate: form.fromDate,
+        toDate: form.toDate,
+        isHalfDay: form.isHalfDay,
+        halfDayDate: form.fromDate === form.toDate ? form.fromDate : form.halfDayDate,
+        leaveType: lt,
+        calendar: calInfo.calendar,
+        cfBalance: activeBal?.cfAvailable ?? 0,
+        cfExpiryDate: activeBal?.cfExpiryDate ?? null,
+      })
+    : null;
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -235,10 +232,7 @@ export function ApplyLeaveDialog() {
                   setForm({
                     ...form,
                     isHalfDay,
-                    halfDayDate:
-                      form.fromDate === form.toDate
-                        ? form.fromDate
-                        : form.halfDayDate,
+                    halfDayDate: form.fromDate === form.toDate ? form.fromDate : form.halfDayDate,
                   })
                 }
               />
@@ -253,9 +247,7 @@ export function ApplyLeaveDialog() {
                   min={form.fromDate}
                   max={form.toDate}
                   value={form.halfDayDate}
-                  onChange={(e) =>
-                    setForm({ ...form, halfDayDate: e.target.value })
-                  }
+                  onChange={(e) => setForm({ ...form, halfDayDate: e.target.value })}
                 />
               </label>
             ) : null}
@@ -284,9 +276,7 @@ export function ApplyLeaveDialog() {
                         <strong>{preview.excludedHolidays}d</strong> ({calInfo.sourceTier})
                       </span>
                       <Badge variant={preview.sandwichApplied ? "warning" : "success"}>
-                        {preview.sandwichApplied
-                          ? "Sandwich Rule Active"
-                          : "Holidays Excluded"}
+                        {preview.sandwichApplied ? "Sandwich Rule Active" : "Holidays Excluded"}
                       </Badge>
                     </div>
                     <div className="flex items-center justify-between border-t pt-2">
@@ -305,17 +295,10 @@ export function ApplyLeaveDialog() {
           </div>
 
           <DialogFooter className="border-t bg-muted/40 px-6 py-4 sm:space-x-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setApplyLeaveOpen(false)}
-            >
+            <Button type="button" variant="outline" onClick={() => setApplyLeaveOpen(false)}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={submitting || Boolean(preview?.error)}
-            >
+            <Button type="submit" disabled={submitting || Boolean(preview?.error)}>
               <CalendarPlus />
               {submitting ? "Submitting..." : "Submit Leave Request"}
             </Button>

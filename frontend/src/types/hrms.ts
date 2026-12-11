@@ -1,9 +1,4 @@
-export type RoleKey =
-  | "TenantOwner"
-  | "HRAdmin"
-  | "PayrollAdmin"
-  | "DeptManager"
-  | "Employee";
+export type RoleKey = "TenantOwner" | "HRAdmin" | "PayrollAdmin" | "DeptManager" | "Employee";
 
 export type DataScope = "ALL" | "DEPARTMENT_TREE" | "DIRECT_REPORTS" | "SELF";
 
@@ -228,11 +223,7 @@ export interface RawPunchLog {
   gpsAccuracyMeters?: number;
   distanceFromBranchMeters?: number;
   quarantineReason?:
-    | "UnmappedEnrollId"
-    | "ClockDriftExceeded"
-    | "OutsideGeofence"
-    | "MockGpsSuspected"
-    | null;
+    "UnmappedEnrollId" | "ClockDriftExceeded" | "OutsideGeofence" | "MockGpsSuspected" | null;
   skippedDuplicate?: boolean;
 }
 

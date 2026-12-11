@@ -22,7 +22,7 @@ function makeWrapper() {
   };
 }
 
-describe("Multi-tenant HR & Onboarding workflows", () => {
+describe("Multi-tenant HR, Onboarding, Attendance, Leaves & Payroll workflows", () => {
   beforeEach(() => {
     window.localStorage.clear();
     hrmsApi.resetDemoDb();
@@ -107,7 +107,6 @@ describe("Multi-tenant HR & Onboarding workflows", () => {
     expect(onboarded.createdUser).not.toBeNull();
     expect(onboarded.createdUser?.employeeId).toBe(onboarded.employee.id);
 
-    // Verify provisioned employee can immediately sign in via empCode!
     const loginRes = await hrmsApi.login({
       identifier: onboarded.employee.code,
       password: "nehaLogin123",
@@ -115,7 +114,51 @@ describe("Multi-tenant HR & Onboarding workflows", () => {
     expect(loginRes.matches[0]?.user.email).toBe("neha@servicedial.in");
   });
 
-  it("keeps HRContext bridge working for punch toggle and approvals", async () => {
+  it("queues leave encashment into Draft Payroll and freezes LWP edits after Payroll Lock", async () => {
+    const snap = await hrmsApi.getTenantSnapshot("tenant-sd-wb");
+    const owner = snap.users[0]!;
+    const aarav = snap.employees[0]!;
+    const el = snap.leaveTypes.find((l) => l.code === "EL")!;
+    const lwp = snap.leaveTypes.find((l) => l.code === "LWP")!;
+
+    await hrmsApi.createLeaveEncashment("tenant-sd-wb", owner, {
+      employeeId: aarav.id,
+      leaveTypeId: el.id,
+      days: 2,
+      payrollMonth: "2026-12",
+    });
+
+    const decRun = snap.payrollRuns.find((r) => r.monthKey === "2026-12")!;
+    await hrmsApi.computePayrollRun("tenant-sd-wb", owner, decRun.id, 3);
+    await hrmsApi.lockPayrollRun("tenant-sd-wb", owner, decRun.id);
+
+    await expect(
+      hrmsApi.applyLeave("tenant-sd-wb", owner, {
+        employeeId: aarav.id,
+        leaveTypeId: lwp.id,
+        fromDate: "2026-12-20",
+        toDate: "2026-12-20",
+        isHalfDay: false,
+        halfDayDate: null,
+        reason: "Should fail because Dec payroll is locked",
+      }),
+    ).rejects.toThrow(/locked/i);
+  });
+
+  it("maps quarantined biometric punch and creates daily attendance", async () => {
+    const snap = await hrmsApi.getTenantSnapshot("tenant-sd-wb");
+    const owner = snap.users[0]!;
+    const qPunch = snap.rawPunches.find((p) => p.quarantineReason === "UnmappedEnrollId")!;
+    const emp = snap.employees[4]!;
+
+    await hrmsApi.mapQuarantinedPunch("tenant-sd-wb", owner, qPunch.id, emp.id);
+    const updated = await hrmsApi.getTenantSnapshot("tenant-sd-wb");
+    const resolved = updated.rawPunches.find((p) => p.id === qPunch.id);
+    expect(resolved?.quarantineReason).toBeNull();
+    expect(resolved?.employeeId).toBe(emp.id);
+  });
+
+  it("keeps HRContext bridge working and reflects Employee RBAC view", async () => {
     const { result } = renderHook(() => useHR(), { wrapper: makeWrapper() });
     await waitFor(() => expect(result.current.employees.length).toBe(8));
     expect(result.current.approvals.length).toBeGreaterThan(0);

@@ -74,17 +74,14 @@ function LoginPage() {
     company: TenantCompany;
   } | null>(null);
   const [otpCode, setOtpCode] = useState("");
-  const [multiMatches, setMultiMatches] = useState<
-    Array<{ user: UserAccount; company: TenantCompany }> | null
-  >(null);
+  const [multiMatches, setMultiMatches] = useState<Array<{
+    user: UserAccount;
+    company: TenantCompany;
+  }> | null>(null);
 
   const isLockedOut = failedCount >= 5;
 
-  async function attemptLogin(
-    idValue: string,
-    passValue: string,
-    preferredTenantId?: string,
-  ) {
+  async function attemptLogin(idValue: string, passValue: string, preferredTenantId?: string) {
     if (isLockedOut) return;
     setErrorMsg(null);
     setLoading(true);
@@ -150,9 +147,7 @@ function LoginPage() {
           S
         </span>
         <div>
-          <p className="font-display text-xl font-extrabold tracking-tight">
-            ServiceDial HRMS
-          </p>
+          <p className="font-display text-xl font-extrabold tracking-tight">ServiceDial HRMS</p>
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             Multi-Tenant Workforce & Payroll
           </p>
@@ -291,11 +286,7 @@ function LoginPage() {
               </div>
             </label>
 
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={loading || isLockedOut}
-            >
+            <Button type="submit" className="w-full" disabled={loading || isLockedOut}>
               <Lock />
               {loading ? "Authenticating..." : isLockedOut ? "Locked (Demo)" : "Sign In"}
             </Button>

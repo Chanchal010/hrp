@@ -65,7 +65,9 @@ function requireTenant(tenantId: string): {
 
 function appendAudit(
   slice: TenantDatabaseSlice,
-  actor: Pick<UserAccount, "id" | "fullName" | "role"> | { id: string; fullName: string; role: "System" },
+  actor:
+    | Pick<UserAccount, "id" | "fullName" | "role">
+    | { id: string; fullName: string; role: "System" },
   module: AuditLogEntry["module"],
   action: string,
   target: string,
@@ -90,9 +92,7 @@ function appendAudit(
 
 function isDateLockedByPayroll(slice: TenantDatabaseSlice, dateStr: string): string | null {
   const monthKey = dateStr.slice(0, 7);
-  const lockedRun = slice.payrollRuns.find(
-    (r) => r.monthKey === monthKey && r.status === "Locked",
-  );
+  const lockedRun = slice.payrollRuns.find((r) => r.monthKey === monthKey && r.status === "Locked");
   return lockedRun ? lockedRun.label : null;
 }
 
@@ -178,8 +178,7 @@ export const hrmsApi = {
       }
       const user = slice.users.find(
         (u) =>
-          u.email.toLowerCase() === idClean ||
-          (u.empCode && u.empCode.toLowerCase() === idClean),
+          u.email.toLowerCase() === idClean || (u.empCode && u.empCode.toLowerCase() === idClean),
       );
       if (user) {
         if (!user.isActive) {
@@ -260,13 +259,24 @@ export const hrmsApi = {
     tenantId: string,
     actor: UserAccount,
     patch: Partial<
-      Pick<TenantCompany, "legalName" | "tradeName" | "state" | "pan" | "tan" | "epfCode" | "esicCode" | "ptNumber">
+      Pick<
+        TenantCompany,
+        "legalName" | "tradeName" | "state" | "pan" | "tan" | "epfCode" | "esicCode" | "ptNumber"
+      >
     >,
   ): Promise<TenantCompany> {
     const { db, slice } = requireTenant(tenantId);
     const before = { ...slice.company };
     slice.company = { ...slice.company, ...patch };
-    appendAudit(slice, actor, "Settings", "UPDATE_COMPANY_PROFILE", slice.company.legalName, before, slice.company as unknown as Record<string, unknown>);
+    appendAudit(
+      slice,
+      actor,
+      "Settings",
+      "UPDATE_COMPANY_PROFILE",
+      slice.company.legalName,
+      before,
+      slice.company as unknown as Record<string, unknown>,
+    );
     saveDatabase(db);
     return slice.company;
   },
@@ -296,7 +306,13 @@ export const hrmsApi = {
     const idx = slice.locations.findIndex((l) => l.id === saved.id);
     if (idx >= 0) slice.locations[idx] = saved;
     else slice.locations.push(saved);
-    appendAudit(slice, actor, "Org", idx >= 0 ? "UPDATE_LOCATION" : "CREATE_LOCATION", `${saved.name} (${saved.city})`);
+    appendAudit(
+      slice,
+      actor,
+      "Org",
+      idx >= 0 ? "UPDATE_LOCATION" : "CREATE_LOCATION",
+      `${saved.name} (${saved.city})`,
+    );
     saveDatabase(db);
     return saved;
   },
@@ -309,13 +325,21 @@ export const hrmsApi = {
     const { db, slice } = requireTenant(tenantId);
     const id = dept.id ?? `${tenantId}-dept-${Date.now()}`;
     if (hasDepartmentCycle(slice.departments, id, dept.parentId)) {
-      throw new Error("Cycle detected: a department cannot report to itself or one of its sub-departments.");
+      throw new Error(
+        "Cycle detected: a department cannot report to itself or one of its sub-departments.",
+      );
     }
     const saved: DepartmentNode = { ...dept, id, tenantId };
     const idx = slice.departments.findIndex((d) => d.id === id);
     if (idx >= 0) slice.departments[idx] = saved;
     else slice.departments.push(saved);
-    appendAudit(slice, actor, "Org", idx >= 0 ? "UPDATE_DEPARTMENT" : "CREATE_DEPARTMENT", `${saved.name} (${saved.costCenter})`);
+    appendAudit(
+      slice,
+      actor,
+      "Org",
+      idx >= 0 ? "UPDATE_DEPARTMENT" : "CREATE_DEPARTMENT",
+      `${saved.name} (${saved.costCenter})`,
+    );
     saveDatabase(db);
     return saved;
   },
@@ -359,7 +383,13 @@ export const hrmsApi = {
     }
     const created: HolidayAssignment = { ...input, id: `${tenantId}-ha-${Date.now()}`, tenantId };
     slice.holidayAssignments.push(created);
-    appendAudit(slice, actor, "Org", "ASSIGN_HOLIDAY_CALENDAR", `${input.targetType}: ${input.targetLabel}`);
+    appendAudit(
+      slice,
+      actor,
+      "Org",
+      "ASSIGN_HOLIDAY_CALENDAR",
+      `${input.targetType}: ${input.targetLabel}`,
+    );
     saveDatabase(db);
     return created;
   },
@@ -374,22 +404,32 @@ export const hrmsApi = {
     const { db, slice } = requireTenant(tenantId);
 
     if (slice.employees.length >= slice.company.seatLimit) {
-      throw new Error(`Seat limit (${slice.company.seatLimit}) reached. Upgrade workspace seat quota.`);
+      throw new Error(
+        `Seat limit (${slice.company.seatLimit}) reached. Upgrade workspace seat quota.`,
+      );
     }
     if (slice.employees.some((e) => e.email.toLowerCase() === input.email.toLowerCase())) {
-      throw new Error(`An employee with email '${input.email}' already exists in ${slice.company.tradeName}.`);
+      throw new Error(
+        `An employee with email '${input.email}' already exists in ${slice.company.tradeName}.`,
+      );
     }
-    if (input.createLoginAccount && slice.users.some((u) => u.email.toLowerCase() === input.email.toLowerCase())) {
-      throw new Error(`A login account with email '${input.email}' already exists in this workspace.`);
+    if (
+      input.createLoginAccount &&
+      slice.users.some((u) => u.email.toLowerCase() === input.email.toLowerCase())
+    ) {
+      throw new Error(
+        `A login account with email '${input.email}' already exists in this workspace.`,
+      );
     }
 
     const nextNum = slice.employees.length + 1;
-    const prefix = slice.company.tradeName
-      .split(" ")
-      .map((w) => w[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase() || "SD";
+    const prefix =
+      slice.company.tradeName
+        .split(" ")
+        .map((w) => w[0])
+        .join("")
+        .slice(0, 2)
+        .toUpperCase() || "SD";
     const empCode = `${prefix}-${String(nextNum).padStart(3, "0")}`;
     const empId = `${tenantId}-emp-${Date.now()}`;
 
@@ -530,7 +570,15 @@ export const hrmsApi = {
       }
     }
 
-    appendAudit(slice, actor, "Employees", "UPDATE_EMPLOYEE_LIFECYCLE", `${emp.name} (${emp.code}) -> ${status}`, before, { status, relievingDate });
+    appendAudit(
+      slice,
+      actor,
+      "Employees",
+      "UPDATE_EMPLOYEE_LIFECYCLE",
+      `${emp.name} (${emp.code}) -> ${status}`,
+      before,
+      { status, relievingDate },
+    );
     saveDatabase(db);
     return emp;
   },
@@ -544,12 +592,28 @@ export const hrmsApi = {
     const { db, slice } = requireTenant(tenantId);
     const emp = slice.employees.find((e) => e.id === employeeId);
     if (!emp) throw new Error("Employee not found.");
-    if (patch.reportsToId !== undefined && hasReportingCycle(slice.employees, employeeId, patch.reportsToId)) {
+    if (
+      patch.reportsToId !== undefined &&
+      hasReportingCycle(slice.employees, employeeId, patch.reportsToId)
+    ) {
       throw new Error("Manager assignment creates a circular hierarchy.");
     }
-    const before = { designation: emp.designation, departmentId: emp.departmentId, monthlyCtc: emp.monthlyCtc, shiftId: emp.shiftId };
+    const before = {
+      designation: emp.designation,
+      departmentId: emp.departmentId,
+      monthlyCtc: emp.monthlyCtc,
+      shiftId: emp.shiftId,
+    };
     Object.assign(emp, patch);
-    appendAudit(slice, actor, "Employees", "UPDATE_EMPLOYEE_PROFILE", `${emp.name} (${emp.code})`, before, patch as Record<string, unknown>);
+    appendAudit(
+      slice,
+      actor,
+      "Employees",
+      "UPDATE_EMPLOYEE_PROFILE",
+      `${emp.name} (${emp.code})`,
+      before,
+      patch as Record<string, unknown>,
+    );
     saveDatabase(db);
     return emp;
   },
@@ -598,7 +662,13 @@ export const hrmsApi = {
     const idx = slice.shifts.findIndex((s) => s.id === saved.id);
     if (idx >= 0) slice.shifts[idx] = saved;
     else slice.shifts.push(saved);
-    appendAudit(slice, actor, "Attendance", idx >= 0 ? "UPDATE_SHIFT" : "CREATE_SHIFT", `${saved.name} (${saved.startTime}-${saved.endTime})`);
+    appendAudit(
+      slice,
+      actor,
+      "Attendance",
+      idx >= 0 ? "UPDATE_SHIFT" : "CREATE_SHIFT",
+      `${saved.name} (${saved.startTime}-${saved.endTime})`,
+    );
     saveDatabase(db);
     return saved;
   },
@@ -666,7 +736,13 @@ export const hrmsApi = {
         distanceFromBranchMeters: distanceMeters ?? undefined,
         quarantineReason,
       });
-      appendAudit(slice, actor, "Attendance", "QUARANTINE_PUNCH", `${emp.name} (${quarantineReason})`);
+      appendAudit(
+        slice,
+        actor,
+        "Attendance",
+        "QUARANTINE_PUNCH",
+        `${emp.name} (${quarantineReason})`,
+      );
       saveDatabase(db);
       throw new Error(
         quarantineReason === "MockGpsSuspected"
@@ -692,7 +768,10 @@ export const hrmsApi = {
         isEarlyExit: false,
         status: "Present",
         source: "MobileGPS",
-        note: distanceMeters !== null ? `GPS verified (${distanceMeters}m from ${branch?.name})` : undefined,
+        note:
+          distanceMeters !== null
+            ? `GPS verified (${distanceMeters}m from ${branch?.name})`
+            : undefined,
       };
       slice.attendance.unshift(record);
     } else if (!existing.firstIn) {
@@ -721,7 +800,13 @@ export const hrmsApi = {
       quarantineReason: null,
     });
 
-    appendAudit(slice, actor, "Attendance", existing?.lastOut ? "PUNCH_OUT" : "PUNCH_IN", `${emp.name} at ${nowHm}`);
+    appendAudit(
+      slice,
+      actor,
+      "Attendance",
+      existing?.lastOut ? "PUNCH_OUT" : "PUNCH_IN",
+      `${emp.name} at ${nowHm}`,
+    );
     saveDatabase(db);
     return { record, distanceMeters };
   },
@@ -765,14 +850,23 @@ export const hrmsApi = {
         note: `Mapped from Quarantine Enroll ID ${punch.biometricEnrollId}`,
       });
     }
-    appendAudit(slice, actor, "Attendance", "MAP_QUARANTINE_PUNCH", `Enroll #${punch.biometricEnrollId} -> ${emp.name}`);
+    appendAudit(
+      slice,
+      actor,
+      "Attendance",
+      "MAP_QUARANTINE_PUNCH",
+      `Enroll #${punch.biometricEnrollId} -> ${emp.name}`,
+    );
     saveDatabase(db);
   },
 
   async registerBiometricDevice(
     tenantId: string,
     actor: UserAccount,
-    device: Omit<BiometricDevice, "id" | "tenantId" | "endpointUrl" | "lastHeartbeatAt" | "bufferedCount">,
+    device: Omit<
+      BiometricDevice,
+      "id" | "tenantId" | "endpointUrl" | "lastHeartbeatAt" | "bufferedCount"
+    >,
   ): Promise<BiometricDevice> {
     const { db, slice } = requireTenant(tenantId);
     if (slice.biometricDevices.some((d) => d.serialNumber === device.serialNumber)) {
@@ -787,7 +881,13 @@ export const hrmsApi = {
       bufferedCount: 0,
     };
     slice.biometricDevices.push(created);
-    appendAudit(slice, actor, "Attendance", "REGISTER_BIOMETRIC_DEVICE", `${created.serialNumber} (${created.name})`);
+    appendAudit(
+      slice,
+      actor,
+      "Attendance",
+      "REGISTER_BIOMETRIC_DEVICE",
+      `${created.serialNumber} (${created.name})`,
+    );
     saveDatabase(db);
     return created;
   },
@@ -806,7 +906,13 @@ export const hrmsApi = {
       throw new Error(`Cannot change overtime: ${lockedLabel} payroll is locked.`);
     }
     ot.status = status;
-    appendAudit(slice, actor, "Attendance", `OVERTIME_${status.toUpperCase()}`, `${ot.attendanceDate} · ${ot.eligibleOtHours}h (${ot.multiplier}x)`);
+    appendAudit(
+      slice,
+      actor,
+      "Attendance",
+      `OVERTIME_${status.toUpperCase()}`,
+      `${ot.attendanceDate} · ${ot.eligibleOtHours}h (${ot.multiplier}x)`,
+    );
     saveDatabase(db);
     return ot;
   },
@@ -834,9 +940,12 @@ export const hrmsApi = {
     if (input.fromDate < emp.dateOfJoining) {
       throw new Error(`Cannot apply leave before Date of Joining (${emp.dateOfJoining}).`);
     }
-    const lockedLabel = isDateLockedByPayroll(slice, input.fromDate) ?? isDateLockedByPayroll(slice, input.toDate);
+    const lockedLabel =
+      isDateLockedByPayroll(slice, input.fromDate) ?? isDateLockedByPayroll(slice, input.toDate);
     if (lockedLabel && lt.isLwp) {
-      throw new Error(`LWP blocked: ${lockedLabel} payroll is already locked. Issue Payroll Correction instead.`);
+      throw new Error(
+        `LWP blocked: ${lockedLabel} payroll is already locked. Issue Payroll Correction instead.`,
+      );
     }
 
     // Check overlap
@@ -849,7 +958,9 @@ export const hrmsApi = {
         !(app.isHalfDay && input.isHalfDay && app.halfDayDate === input.halfDayDate),
     );
     if (overlap) {
-      throw new Error(`Dates overlap existing ${overlap.status} leave (${overlap.fromDate} to ${overlap.toDate}).`);
+      throw new Error(
+        `Dates overlap existing ${overlap.status} leave (${overlap.fromDate} to ${overlap.toDate}).`,
+      );
     }
 
     const { calendar } = resolveHolidayCalendarForEmployee(
@@ -858,7 +969,12 @@ export const hrmsApi = {
       slice.holidayAssignments,
       input.fromDate,
     );
-    const balances = getLeaveBalancesForEmployee(emp.id, slice.leaveTypes, slice.leaveAllocations, slice.leaveLedger);
+    const balances = getLeaveBalancesForEmployee(
+      emp.id,
+      slice.leaveTypes,
+      slice.leaveAllocations,
+      slice.leaveLedger,
+    );
     const bal = balances.find((b) => b.leaveType.id === lt.id);
     const calc = calculateLeavePreview({
       fromDate: input.fromDate,
@@ -873,10 +989,14 @@ export const hrmsApi = {
     if (calc.error) throw new Error(calc.error);
 
     if (lt.maxContinuousDays > 0 && calc.netLeaveDays > lt.maxContinuousDays) {
-      throw new Error(`${lt.name} allows max ${lt.maxContinuousDays} continuous days (requested ${calc.netLeaveDays}).`);
+      throw new Error(
+        `${lt.name} allows max ${lt.maxContinuousDays} continuous days (requested ${calc.netLeaveDays}).`,
+      );
     }
     if (!lt.allowNegative && !lt.isLwp && calc.netLeaveDays > (bal?.totalAvailable ?? 0)) {
-      throw new Error(`Insufficient ${lt.name} balance (${bal?.totalAvailable ?? 0} available, ${calc.netLeaveDays} requested).`);
+      throw new Error(
+        `Insufficient ${lt.name} balance (${bal?.totalAvailable ?? 0} available, ${calc.netLeaveDays} requested).`,
+      );
     }
 
     // Check attendance conflict
@@ -915,7 +1035,13 @@ export const hrmsApi = {
     };
 
     slice.leaveApplications.unshift(record);
-    appendAudit(slice, actor, "Leaves", "APPLY_LEAVE", `${emp.name} · ${lt.code} (${record.netLeaveDays}d: ${record.fromDate}..${record.toDate})`);
+    appendAudit(
+      slice,
+      actor,
+      "Leaves",
+      "APPLY_LEAVE",
+      `${emp.name} · ${lt.code} (${record.netLeaveDays}d: ${record.fromDate}..${record.toDate})`,
+    );
     saveDatabase(db);
     return record;
   },
@@ -1001,7 +1127,13 @@ export const hrmsApi = {
       }
     }
 
-    appendAudit(slice, actor, "Leaves", `LEAVE_${decision.toUpperCase()}`, `${emp.name} · ${app.id} (${app.netLeaveDays}d ${lt.code})`);
+    appendAudit(
+      slice,
+      actor,
+      "Leaves",
+      `LEAVE_${decision.toUpperCase()}`,
+      `${emp.name} · ${app.id} (${app.netLeaveDays}d ${lt.code})`,
+    );
     saveDatabase(db);
     return app;
   },
@@ -1017,12 +1149,17 @@ export const hrmsApi = {
     if (!emp || !lt || !lt.isEncashable) {
       throw new Error("Selected leave type is not encashable.");
     }
-    const bal = getLeaveBalancesForEmployee(emp.id, slice.leaveTypes, slice.leaveAllocations, slice.leaveLedger).find(
-      (b) => b.leaveType.id === lt.id,
-    );
+    const bal = getLeaveBalancesForEmployee(
+      emp.id,
+      slice.leaveTypes,
+      slice.leaveAllocations,
+      slice.leaveLedger,
+    ).find((b) => b.leaveType.id === lt.id);
     const maxEncashable = Math.max(0, (bal?.newAvailable ?? 0) - lt.nonEncashableMinBalance);
     if (params.days <= 0 || params.days > maxEncashable) {
-      throw new Error(`Max encashable days for ${emp.name} is ${maxEncashable} (after retaining ${lt.nonEncashableMinBalance} min balance).`);
+      throw new Error(
+        `Max encashable days for ${emp.name} is ${maxEncashable} (after retaining ${lt.nonEncashableMinBalance} min balance).`,
+      );
     }
     const perDayRate = Math.round(emp.monthlyCtc / 26);
     const totalAmount = Math.round(params.days * perDayRate);
@@ -1068,7 +1205,13 @@ export const hrmsApi = {
       });
     }
 
-    appendAudit(slice, actor, "Leaves", "QUEUE_LEAVE_ENCASHMENT", `${emp.name} · ${params.days}d = ₹${totalAmount}`);
+    appendAudit(
+      slice,
+      actor,
+      "Leaves",
+      "QUEUE_LEAVE_ENCASHMENT",
+      `${emp.name} · ${params.days}d = ₹${totalAmount}`,
+    );
     saveDatabase(db);
     return enc;
   },
@@ -1086,7 +1229,13 @@ export const hrmsApi = {
     if (!run) throw new Error("Payroll run not found.");
     if (run.status === "Locked") throw new Error("Locked payroll cannot be modified.");
     run.variables.push({ ...item, id: `${tenantId}-var-${Date.now()}` });
-    appendAudit(slice, actor, "Payroll", "ADD_PAYROLL_VARIABLE", `${run.label} · ${item.componentName} (₹${item.amount})`);
+    appendAudit(
+      slice,
+      actor,
+      "Payroll",
+      "ADD_PAYROLL_VARIABLE",
+      `${run.label} · ${item.componentName} (₹${item.amount})`,
+    );
     saveDatabase(db);
     return run;
   },
@@ -1123,15 +1272,16 @@ export const hrmsApi = {
     );
 
     run.payslips = eligibleEmployees.map((emp) => {
-      const lwpDays = slice.leaveApplications
-        .filter(
-          (la) =>
-            la.employeeId === emp.id &&
-            la.status === "Approved" &&
-            lwpTypeIds.has(la.leaveTypeId) &&
-            la.fromDate.startsWith(run.monthKey),
-        )
-        .reduce((s, la) => s + la.netLeaveDays, 0) +
+      const lwpDays =
+        slice.leaveApplications
+          .filter(
+            (la) =>
+              la.employeeId === emp.id &&
+              la.status === "Approved" &&
+              lwpTypeIds.has(la.leaveTypeId) &&
+              la.fromDate.startsWith(run.monthKey),
+          )
+          .reduce((s, la) => s + la.netLeaveDays, 0) +
         (emp.code === "SD-003" && run.monthKey === "2026-12" ? 1 : 0);
 
       const absentDays = slice.attendance.filter(
@@ -1150,7 +1300,8 @@ export const hrmsApi = {
         )
         .reduce((s, o) => s + o.estimatedAmount, 0);
 
-      const structIds = slice.salaryStructures.find((s) => s.id === emp.salaryStructureId)?.componentIds ?? [];
+      const structIds =
+        slice.salaryStructures.find((s) => s.id === emp.salaryStructureId)?.componentIds ?? [];
       const structComponents = slice.salaryComponents.filter((c) => structIds.includes(c.id));
       const ytdBefore = prevRuns.reduce(
         (sum, pr) => sum + (pr.payslips.find((p) => p.employeeId === emp.id)?.monthlyTds ?? 0),
@@ -1179,7 +1330,13 @@ export const hrmsApi = {
 
     run.step = targetStep ?? 3;
     run.status = "Computed";
-    appendAudit(slice, actor, "Payroll", "COMPUTE_PAYROLL_RUN", `${run.label} (${run.payslips.length} slips)`);
+    appendAudit(
+      slice,
+      actor,
+      "Payroll",
+      "COMPUTE_PAYROLL_RUN",
+      `${run.label} (${run.payslips.length} slips)`,
+    );
     saveDatabase(db);
     return run;
   },
@@ -1196,7 +1353,13 @@ export const hrmsApi = {
     const slip = run.payslips.find((p) => p.employeeId === employeeId);
     if (!slip) throw new Error("Payslip row not found.");
     slip.withheld = !slip.withheld;
-    appendAudit(slice, actor, "Payroll", slip.withheld ? "WITHHOLD_SALARY" : "RELEASE_SALARY", `${slip.employeeName} (${run.label})`);
+    appendAudit(
+      slice,
+      actor,
+      "Payroll",
+      slip.withheld ? "WITHHOLD_SALARY" : "RELEASE_SALARY",
+      `${slip.employeeName} (${run.label})`,
+    );
     saveDatabase(db);
     return run;
   },
@@ -1211,7 +1374,9 @@ export const hrmsApi = {
     if (!run) throw new Error("Payroll run not found.");
     const negativeSlip = run.payslips.find((p) => p.netPay < 0);
     if (negativeSlip) {
-      throw new Error(`Cannot lock payroll: ${negativeSlip.employeeName} has negative Net Pay (₹${negativeSlip.netPay}).`);
+      throw new Error(
+        `Cannot lock payroll: ${negativeSlip.employeeName} has negative Net Pay (₹${negativeSlip.netPay}).`,
+      );
     }
     run.status = "Locked";
     run.step = 4;
@@ -1226,7 +1391,13 @@ export const hrmsApi = {
         o.payrollRunId = run.id;
       });
 
-    appendAudit(slice, actor, "Payroll", "LOCK_PAYROLL", `${run.label} · ${run.payslips.length} payslips frozen`);
+    appendAudit(
+      slice,
+      actor,
+      "Payroll",
+      "LOCK_PAYROLL",
+      `${run.label} · ${run.payslips.length} payslips frozen`,
+    );
     saveDatabase(db);
     return run;
   },
@@ -1242,11 +1413,23 @@ export const hrmsApi = {
     const { db, slice } = requireTenant(tenantId);
     const emp = slice.employees.find((e) => e.id === employeeId);
     if (!emp) throw new Error("Employee not found.");
-    const before = { salaryStructureId: emp.salaryStructureId, monthlyCtc: emp.monthlyCtc, taxRegime: emp.taxRegime };
+    const before = {
+      salaryStructureId: emp.salaryStructureId,
+      monthlyCtc: emp.monthlyCtc,
+      taxRegime: emp.taxRegime,
+    };
     emp.salaryStructureId = structureId;
     emp.monthlyCtc = monthlyCtc;
     emp.taxRegime = taxRegime;
-    appendAudit(slice, actor, "Payroll", "ASSIGN_SALARY_STRUCTURE", `${emp.name} (${emp.code}) -> ₹${monthlyCtc}/mo`, before, { structureId, monthlyCtc, taxRegime });
+    appendAudit(
+      slice,
+      actor,
+      "Payroll",
+      "ASSIGN_SALARY_STRUCTURE",
+      `${emp.name} (${emp.code}) -> ₹${monthlyCtc}/mo`,
+      before,
+      { structureId, monthlyCtc, taxRegime },
+    );
     saveDatabase(db);
     return emp;
   },
@@ -1277,7 +1460,8 @@ export const hrmsApi = {
     const { db, slice } = requireTenant(tenantId);
     const emp = slice.employees.find((e) => e.id === employeeId);
     if (!emp) throw new Error("Employee not found.");
-    const structIds = slice.salaryStructures.find((s) => s.id === emp.salaryStructureId)?.componentIds ?? [];
+    const structIds =
+      slice.salaryStructures.find((s) => s.id === emp.salaryStructureId)?.componentIds ?? [];
     const basicRatio = slice.salaryComponents
       .filter((c) => structIds.includes(c.id))
       .some((c) => c.formula === "ctc * 0.38")
@@ -1292,13 +1476,20 @@ export const hrmsApi = {
       basicRatio,
     });
 
-    const elBal = getLeaveBalancesForEmployee(emp.id, slice.leaveTypes, slice.leaveAllocations, slice.leaveLedger).find(
-      (b) => b.leaveType.code === "EL",
-    );
+    const elBal = getLeaveBalancesForEmployee(
+      emp.id,
+      slice.leaveTypes,
+      slice.leaveAllocations,
+      slice.leaveLedger,
+    ).find((b) => b.leaveType.code === "EL");
     const leaveEncashmentAmount = Math.round((elBal?.newAvailable ?? 0) * (emp.monthlyCtc / 26));
     const unpaidSalaryAmount = Math.round(emp.monthlyCtc * 0.5);
     const netSettlementPayable =
-      grat.gratuityAmount + unpaidSalaryAmount + leaveEncashmentAmount + noticePayAdjustment - loanRecovery;
+      grat.gratuityAmount +
+      unpaidSalaryAmount +
+      leaveEncashmentAmount +
+      noticePayAdjustment -
+      loanRecovery;
 
     const record: FnfSettlementRecord = {
       id: `${tenantId}-fnf-${Date.now()}`,
@@ -1327,7 +1518,13 @@ export const hrmsApi = {
         u.tokenVersion += 1;
       }
     }
-    appendAudit(slice, actor, "Payroll", "FINALIZE_FNF_EXIT", `${emp.name} (${emp.code}) · Net FnF ₹${netSettlementPayable}`);
+    appendAudit(
+      slice,
+      actor,
+      "Payroll",
+      "FINALIZE_FNF_EXIT",
+      `${emp.name} (${emp.code}) · Net FnF ₹${netSettlementPayable}`,
+    );
     saveDatabase(db);
     return record;
   },
@@ -1347,7 +1544,15 @@ export const hrmsApi = {
     if (patch.enabled !== undefined) role.enabled = patch.enabled;
     if (patch.permissions !== undefined) role.permissions = patch.permissions;
     if (patch.scope !== undefined) role.scope = patch.scope;
-    appendAudit(slice, actor, "Settings", "UPDATE_RBAC_ROLE", `${role.label}`, before, patch as Record<string, unknown>);
+    appendAudit(
+      slice,
+      actor,
+      "Settings",
+      "UPDATE_RBAC_ROLE",
+      `${role.label}`,
+      before,
+      patch as Record<string, unknown>,
+    );
     saveDatabase(db);
   },
 
@@ -1355,12 +1560,24 @@ export const hrmsApi = {
     tenantId: string,
     actor: UserAccount,
     targetUserId: string,
-    patch: { role?: RoleKey; scope?: DataScope; mfaEnabled?: boolean; isActive?: boolean; revokeSessions?: boolean },
+    patch: {
+      role?: RoleKey;
+      scope?: DataScope;
+      mfaEnabled?: boolean;
+      isActive?: boolean;
+      revokeSessions?: boolean;
+    },
   ): Promise<UserAccount> {
     const { db, slice } = requireTenant(tenantId);
     const u = slice.users.find((usr) => usr.id === targetUserId);
     if (!u) throw new Error("User account not found.");
-    const before = { role: u.role, scope: u.scope, mfaEnabled: u.mfaEnabled, isActive: u.isActive, tokenVersion: u.tokenVersion };
+    const before = {
+      role: u.role,
+      scope: u.scope,
+      mfaEnabled: u.mfaEnabled,
+      isActive: u.isActive,
+      tokenVersion: u.tokenVersion,
+    };
     if (patch.role !== undefined) u.role = patch.role;
     if (patch.scope !== undefined) u.scope = patch.scope;
     if (patch.mfaEnabled !== undefined) u.mfaEnabled = patch.mfaEnabled;
@@ -1369,7 +1586,15 @@ export const hrmsApi = {
       u.tokenVersion += 1;
       slice.sessions = slice.sessions.filter((s) => s.userId !== u.id || s.isCurrent);
     }
-    appendAudit(slice, actor, "Settings", "UPDATE_USER_ACCESS", `${u.fullName} (${u.email})`, before, patch as Record<string, unknown>);
+    appendAudit(
+      slice,
+      actor,
+      "Settings",
+      "UPDATE_USER_ACCESS",
+      `${u.fullName} (${u.email})`,
+      before,
+      patch as Record<string, unknown>,
+    );
     saveDatabase(db);
     return u;
   },
@@ -1378,7 +1603,13 @@ export const hrmsApi = {
     const { db, slice } = requireTenant(tenantId);
     const sess = slice.sessions.find((s) => s.id === sessionId);
     slice.sessions = slice.sessions.filter((s) => s.id !== sessionId);
-    appendAudit(slice, actor, "Auth", "REVOKE_SESSION", sess ? `${sess.device} (${sess.ipAddress})` : sessionId);
+    appendAudit(
+      slice,
+      actor,
+      "Auth",
+      "REVOKE_SESSION",
+      sess ? `${sess.device} (${sess.ipAddress})` : sessionId,
+    );
     saveDatabase(db);
   },
 };

@@ -118,39 +118,35 @@ export function OnboardEmployeeSheet() {
 
     setSubmitting(true);
     try {
-      const { employee, createdUser } = await hrmsApi.onboardEmployee(
-        activeTenantId,
-        currentUser,
-        {
-          name: form.name,
-          email: form.email,
-          mobile: form.mobile,
-          designation: form.designation,
-          departmentId: form.departmentId || departments[0]!.id,
-          locationId: form.locationId || locations[0]!.id,
-          employmentType: form.employmentType,
-          dateOfJoining: form.dateOfJoining,
-          reportsToId: form.reportsToId === "NONE" ? null : form.reportsToId,
-          pan: form.pan,
-          bankAccount: form.bankAccount,
-          bankIfsc: form.bankIfsc,
-          uan: form.uan,
-          esicNumber: form.esicNumber,
-          capEpfAt15k: form.capEpfAt15k,
-          shiftId: form.shiftId || shifts[0]!.id,
-          salaryStructureId: form.salaryStructureId || structures[0]!.id,
-          monthlyCtc: ctcNumber,
-          taxRegime: form.taxRegime,
-          prevEmployerTaxableIncome: Number(form.prevEmployerTaxableIncome) || 0,
-          prevEmployerTdsPaid: Number(form.prevEmployerTdsPaid) || 0,
-          biometricEnrollId: form.biometricEnrollId,
-          createLoginAccount: form.createLoginAccount,
-          loginRole: form.loginRole,
-          loginScope: form.loginScope,
-          tempPassword: form.tempPassword,
-          requireMfa: form.requireMfa,
-        },
-      );
+      const { employee, createdUser } = await hrmsApi.onboardEmployee(activeTenantId, currentUser, {
+        name: form.name,
+        email: form.email,
+        mobile: form.mobile,
+        designation: form.designation,
+        departmentId: form.departmentId || departments[0]!.id,
+        locationId: form.locationId || locations[0]!.id,
+        employmentType: form.employmentType,
+        dateOfJoining: form.dateOfJoining,
+        reportsToId: form.reportsToId === "NONE" ? null : form.reportsToId,
+        pan: form.pan,
+        bankAccount: form.bankAccount,
+        bankIfsc: form.bankIfsc,
+        uan: form.uan,
+        esicNumber: form.esicNumber,
+        capEpfAt15k: form.capEpfAt15k,
+        shiftId: form.shiftId || shifts[0]!.id,
+        salaryStructureId: form.salaryStructureId || structures[0]!.id,
+        monthlyCtc: ctcNumber,
+        taxRegime: form.taxRegime,
+        prevEmployerTaxableIncome: Number(form.prevEmployerTaxableIncome) || 0,
+        prevEmployerTdsPaid: Number(form.prevEmployerTdsPaid) || 0,
+        biometricEnrollId: form.biometricEnrollId,
+        createLoginAccount: form.createLoginAccount,
+        loginRole: form.loginRole,
+        loginScope: form.loginScope,
+        tempPassword: form.tempPassword,
+        requireMfa: form.requireMfa,
+      });
       await invalidateTenant();
 
       if (createdUser) {
@@ -201,7 +197,8 @@ export function OnboardEmployeeSheet() {
             <div>
               <SheetTitle>Unified Employee Onboarding &amp; Account Setup</SheetTitle>
               <SheetDescription>
-                Captures joining/recruitment data, statutory IDs, compensation, and auto-provisions Login ID + Role in one step.
+                Captures joining/recruitment data, statutory IDs, compensation, and auto-provisions
+                Login ID + Role in one step.
               </SheetDescription>
             </div>
           </div>
@@ -217,7 +214,8 @@ export function OnboardEmployeeSheet() {
                 </h3>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                Zero separate account creation needed. Share these credentials or test signing in via `/login`:
+                Zero separate account creation needed. Share these credentials or test signing in
+                via `/login`:
               </p>
               <div className="mt-4 space-y-2 rounded-lg border bg-card p-4 text-xs">
                 <div className="flex justify-between">
@@ -303,18 +301,14 @@ export function OnboardEmployeeSheet() {
                   <Input
                     required
                     value={form.designation}
-                    onChange={(e) =>
-                      setForm({ ...form, designation: e.target.value })
-                    }
+                    onChange={(e) => setForm({ ...form, designation: e.target.value })}
                   />
                 </label>
                 <label className="grid gap-1 text-xs font-medium">
                   Department
                   <Select
                     value={form.departmentId || departments[0]?.id || ""}
-                    onValueChange={(departmentId) =>
-                      setForm({ ...form, departmentId })
-                    }
+                    onValueChange={(departmentId) => setForm({ ...form, departmentId })}
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -332,9 +326,7 @@ export function OnboardEmployeeSheet() {
                   Branch Location (Geofence &amp; PT State)
                   <Select
                     value={form.locationId || locations[0]?.id || ""}
-                    onValueChange={(locationId) =>
-                      setForm({ ...form, locationId })
-                    }
+                    onValueChange={(locationId) => setForm({ ...form, locationId })}
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -363,12 +355,8 @@ export function OnboardEmployeeSheet() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Permanent">
-                        Permanent (5-Yr Gratuity)
-                      </SelectItem>
-                      <SelectItem value="FixedTerm">
-                        Fixed-Term (1-Yr Pro-Rata Gratuity)
-                      </SelectItem>
+                      <SelectItem value="Permanent">Permanent (5-Yr Gratuity)</SelectItem>
+                      <SelectItem value="FixedTerm">Fixed-Term (1-Yr Pro-Rata Gratuity)</SelectItem>
                       <SelectItem value="Contract">Contract / Agency</SelectItem>
                     </SelectContent>
                   </Select>
@@ -379,18 +367,14 @@ export function OnboardEmployeeSheet() {
                     required
                     type="date"
                     value={form.dateOfJoining}
-                    onChange={(e) =>
-                      setForm({ ...form, dateOfJoining: e.target.value })
-                    }
+                    onChange={(e) => setForm({ ...form, dateOfJoining: e.target.value })}
                   />
                 </label>
                 <label className="grid gap-1 text-xs font-medium sm:col-span-2">
                   Reporting Manager
                   <Select
                     value={form.reportsToId}
-                    onValueChange={(reportsToId) =>
-                      setForm({ ...form, reportsToId })
-                    }
+                    onValueChange={(reportsToId) => setForm({ ...form, reportsToId })}
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -414,9 +398,7 @@ export function OnboardEmployeeSheet() {
                     required
                     maxLength={10}
                     value={form.pan}
-                    onChange={(e) =>
-                      setForm({ ...form, pan: e.target.value.toUpperCase() })
-                    }
+                    onChange={(e) => setForm({ ...form, pan: e.target.value.toUpperCase() })}
                   />
                 </label>
                 <label className="grid gap-1 text-xs font-medium">
@@ -424,9 +406,7 @@ export function OnboardEmployeeSheet() {
                   <Input
                     required
                     value={form.bankAccount}
-                    onChange={(e) =>
-                      setForm({ ...form, bankAccount: e.target.value })
-                    }
+                    onChange={(e) => setForm({ ...form, bankAccount: e.target.value })}
                   />
                 </label>
                 <label className="grid gap-1 text-xs font-medium">
@@ -435,18 +415,14 @@ export function OnboardEmployeeSheet() {
                     required
                     maxLength={11}
                     value={form.bankIfsc}
-                    onChange={(e) =>
-                      setForm({ ...form, bankIfsc: e.target.value.toUpperCase() })
-                    }
+                    onChange={(e) => setForm({ ...form, bankIfsc: e.target.value.toUpperCase() })}
                   />
                 </label>
                 <label className="grid gap-1 text-xs font-medium">
                   Biometric Device Enroll ID
                   <Input
                     value={form.biometricEnrollId}
-                    onChange={(e) =>
-                      setForm({ ...form, biometricEnrollId: e.target.value })
-                    }
+                    onChange={(e) => setForm({ ...form, biometricEnrollId: e.target.value })}
                     placeholder="Auto-assigned if blank"
                   />
                 </label>
@@ -462,18 +438,14 @@ export function OnboardEmployeeSheet() {
                   ESIC IP Number {isEsicRange ? "(Recommended <= ₹21k)" : ""}
                   <Input
                     value={form.esicNumber}
-                    onChange={(e) =>
-                      setForm({ ...form, esicNumber: e.target.value })
-                    }
+                    onChange={(e) => setForm({ ...form, esicNumber: e.target.value })}
                   />
                 </label>
                 <label className="flex items-center justify-between rounded-lg border p-3 text-xs sm:col-span-2">
                   <span>Cap Employer/Employee EPF at ₹15,000 statutory wage ceiling</span>
                   <Switch
                     checked={form.capEpfAt15k}
-                    onCheckedChange={(capEpfAt15k) =>
-                      setForm({ ...form, capEpfAt15k })
-                    }
+                    onCheckedChange={(capEpfAt15k) => setForm({ ...form, capEpfAt15k })}
                   />
                 </label>
               </TabsContent>
@@ -504,18 +476,14 @@ export function OnboardEmployeeSheet() {
                     type="number"
                     min={5000}
                     value={form.monthlyCtc}
-                    onChange={(e) =>
-                      setForm({ ...form, monthlyCtc: e.target.value })
-                    }
+                    onChange={(e) => setForm({ ...form, monthlyCtc: e.target.value })}
                   />
                 </label>
                 <label className="grid gap-1 text-xs font-medium">
                   Salary Structure
                   <Select
                     value={form.salaryStructureId || structures[0]?.id || ""}
-                    onValueChange={(salaryStructureId) =>
-                      setForm({ ...form, salaryStructureId })
-                    }
+                    onValueChange={(salaryStructureId) => setForm({ ...form, salaryStructureId })}
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -563,9 +531,7 @@ export function OnboardEmployeeSheet() {
                     type="number"
                     min={0}
                     value={form.prevEmployerTdsPaid}
-                    onChange={(e) =>
-                      setForm({ ...form, prevEmployerTdsPaid: e.target.value })
-                    }
+                    onChange={(e) => setForm({ ...form, prevEmployerTdsPaid: e.target.value })}
                   />
                 </label>
                 <div className="rounded-lg border bg-muted/40 p-3 text-xs sm:col-span-2">
@@ -620,12 +586,8 @@ export function OnboardEmployeeSheet() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="Employee">
-                            Employee (Self-Service Only)
-                          </SelectItem>
-                          <SelectItem value="DeptManager">
-                            Dept Manager (Team Approvals)
-                          </SelectItem>
+                          <SelectItem value="Employee">Employee (Self-Service Only)</SelectItem>
+                          <SelectItem value="DeptManager">Dept Manager (Team Approvals)</SelectItem>
                           <SelectItem value="HRAdmin">HR Admin</SelectItem>
                           <SelectItem value="PayrollAdmin">Payroll Admin</SelectItem>
                         </SelectContent>
@@ -656,9 +618,7 @@ export function OnboardEmployeeSheet() {
                         required
                         minLength={6}
                         value={form.tempPassword}
-                        onChange={(e) =>
-                          setForm({ ...form, tempPassword: e.target.value })
-                        }
+                        onChange={(e) => setForm({ ...form, tempPassword: e.target.value })}
                       />
                     </label>
                     <label className="flex items-center justify-between rounded-lg border p-3 text-xs sm:col-span-2">
@@ -668,9 +628,7 @@ export function OnboardEmployeeSheet() {
                       </span>
                       <Switch
                         checked={form.requireMfa}
-                        onCheckedChange={(requireMfa) =>
-                          setForm({ ...form, requireMfa })
-                        }
+                        onCheckedChange={(requireMfa) => setForm({ ...form, requireMfa })}
                       />
                     </label>
                   </div>

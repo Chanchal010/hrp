@@ -28,8 +28,7 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
 export function DepartmentsPanel() {
-  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } =
-    useSession();
+  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } = useSession();
   const canEdit = hasPermission("org:manage");
 
   const departments = snapshot?.departments ?? [];
@@ -47,8 +46,7 @@ export function DepartmentsPanel() {
     leaveBlockDaysActive: false,
   });
 
-  const selectedDept =
-    departments.find((d) => d.id === selectedId) ?? departments[0] ?? null;
+  const selectedDept = departments.find((d) => d.id === selectedId) ?? departments[0] ?? null;
 
   function openNew() {
     setEditing(null);
@@ -75,8 +73,7 @@ export function DepartmentsPanel() {
   }
 
   const candidateParent = form.parentId === "NONE" ? null : form.parentId;
-  const cycleWarning =
-    editing && hasDepartmentCycle(departments, editing.id, candidateParent);
+  const cycleWarning = editing && hasDepartmentCycle(departments, editing.id, candidateParent);
 
   async function handleSave(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -87,8 +84,7 @@ export function DepartmentsPanel() {
         name: form.name,
         parentId: candidateParent,
         costCenter: form.costCenter.toUpperCase(),
-        headEmployeeId:
-          form.headEmployeeId === "NONE" ? null : form.headEmployeeId,
+        headEmployeeId: form.headEmployeeId === "NONE" ? null : form.headEmployeeId,
         approverUserIds: editing?.approverUserIds ?? [currentUser.id],
         leaveBlockDaysActive: form.leaveBlockDaysActive,
       });
@@ -174,9 +170,7 @@ export function DepartmentsPanel() {
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between border-b p-5">
           <div>
-            <h2 className="font-display text-base font-bold">
-              Departments &amp; Cost Centers
-            </h2>
+            <h2 className="font-display text-base font-bold">Departments &amp; Cost Centers</h2>
             <p className="mt-1 text-xs text-muted-foreground">
               Hierarchical units with circular reporting protection and cost center mapping.
             </p>
@@ -198,25 +192,16 @@ export function DepartmentsPanel() {
               <div>
                 <div className="flex items-center gap-2">
                   <Building2 className="h-4 w-4 text-primary" />
-                  <h3 className="font-display text-base font-bold">
-                    {selectedDept.name}
-                  </h3>
+                  <h3 className="font-display text-base font-bold">{selectedDept.name}</h3>
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Cost Center: {selectedDept.costCenter} ·{" "}
-                  {
-                    employees.filter((e) => e.departmentId === selectedDept.id)
-                      .length
-                  }{" "}
-                  assigned employees
+                  {employees.filter((e) => e.departmentId === selectedDept.id).length} assigned
+                  employees
                 </p>
               </div>
               {canEdit ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => openEdit(selectedDept)}
-                >
+                <Button size="sm" variant="outline" onClick={() => openEdit(selectedDept)}>
                   Edit Unit
                 </Button>
               ) : null}
@@ -270,8 +255,8 @@ export function DepartmentsPanel() {
                   Department Head
                 </div>
                 <p className="mt-1 text-muted-foreground">
-                  {employees.find((e) => e.id === selectedDept.headEmployeeId)
-                    ?.name ?? "Inherited from Tenant Owner"}
+                  {employees.find((e) => e.id === selectedDept.headEmployeeId)?.name ??
+                    "Inherited from Tenant Owner"}
                 </p>
               </div>
             </div>
@@ -286,9 +271,7 @@ export function DepartmentsPanel() {
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent className="max-w-md rounded-2xl">
           <DialogHeader>
-            <DialogTitle>
-              {editing ? "Edit Department" : "Add Department"}
-            </DialogTitle>
+            <DialogTitle>{editing ? "Edit Department" : "Add Department"}</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSave} className="space-y-4">
             <label className="grid gap-1.5 text-sm font-medium">
@@ -305,9 +288,7 @@ export function DepartmentsPanel() {
               <Input
                 required
                 value={form.costCenter}
-                onChange={(e) =>
-                  setForm({ ...form, costCenter: e.target.value })
-                }
+                onChange={(e) => setForm({ ...form, costCenter: e.target.value })}
               />
             </label>
             <label className="grid gap-1.5 text-sm font-medium">
@@ -341,9 +322,7 @@ export function DepartmentsPanel() {
               Department Head
               <Select
                 value={form.headEmployeeId}
-                onValueChange={(headEmployeeId) =>
-                  setForm({ ...form, headEmployeeId })
-                }
+                onValueChange={(headEmployeeId) => setForm({ ...form, headEmployeeId })}
               >
                 <SelectTrigger>
                   <SelectValue />
@@ -368,11 +347,7 @@ export function DepartmentsPanel() {
               />
             </label>
             <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setModalOpen(false)}
-              >
+              <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
                 Cancel
               </Button>
               <Button type="submit" disabled={Boolean(cycleWarning)}>

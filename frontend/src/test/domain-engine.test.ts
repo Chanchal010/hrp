@@ -67,7 +67,9 @@ describe("Indian HRMS & Statutory Domain Engine", () => {
       name: "WB",
       year: 2026,
       state: "West Bengal",
-      entries: [{ id: "h1", date: "2026-12-13", name: "Sunday", isWeeklyOff: true, isHalfDay: false }],
+      entries: [
+        { id: "h1", date: "2026-12-13", name: "Sunday", isWeeklyOff: true, isHalfDay: false },
+      ],
     };
 
     const elSplit = calculateLeavePreview({

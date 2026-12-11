@@ -52,6 +52,7 @@ Each feature connects directly to the ones before it:
 ---
 
 ## 5. Active Phase Ledger & Rulings
-* **[Status]** Phase 2 DONE (`11/11` tests, Vite build green). Starting Phase 3: Attendance, Overnight Shifts, Geofence, Biometric ADMS Quarantine & Overtime.
+* **[Status]** Phases 0–7 Frontend COMPLETE & VERIFIED (`13/13` Vitest passed, `tsc -b --noEmit && vite build` passed, `eslint` `0` errors). Ready for interactive preview and Phase 8+ FastAPI + PostgreSQL RLS backend build.
 * **Ruling 0.1:** Preserved `screenshot-perfect/` untouched to respect Lovable git history; copied clean source into `servicedial-hrms/frontend/` and removed Nitro/TanStack Start SSR + unused `recharts`/`embla` template bloat so frontend builds strictly as static HTML/JS/CSS for Caddy.
 * **Ruling 1.1:** `domain-engine.ts` + `hrms-api.ts` enforce strict `tenantId` isolation, cycle checks, date-versioned WB PT (Oct 1, 2026), FY26-27 New Tax Regime Sec 87A + marginal relief, and Code on Wages 50% Rule as pure functions verified by Vitest.
+* **Ruling 7.1:** Code-split vendor chunks (`react-vendor`, `tanstack-vendor`, `radix-vendor`, `icons-vendor`) + dynamic route chunks via `@tanstack/router-plugin` `autoCodeSplitting: true` so every static asset chunk stays lightweight on budget servers.
