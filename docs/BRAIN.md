@@ -52,5 +52,6 @@ Each feature connects directly to the ones before it:
 ---
 
 ## 5. Active Phase Ledger & Rulings
-* **[Status]** Phase 0 in progress — initializing workspace `servicedial-hrms/`, docs, and pure static Vite SPA baseline (`screenshot-perfect` kept clean as Lovable reference).
+* **[Status]** Phase 1 DONE (`11/11` tests, static SPA `vite build` green). Starting Phase 2: Unified Employee Onboarding + Auto-Account + 360° Profile Drawer.
 * **Ruling 0.1:** Preserved `screenshot-perfect/` untouched to respect Lovable git history; copied clean source into `servicedial-hrms/frontend/` and removed Nitro/TanStack Start SSR + unused `recharts`/`embla` template bloat so frontend builds strictly as static HTML/JS/CSS for Caddy.
+* **Ruling 1.1:** `domain-engine.ts` + `hrms-api.ts` enforce strict `tenantId` isolation, cycle checks, date-versioned WB PT (Oct 1, 2026), FY26-27 New Tax Regime Sec 87A + marginal relief, and Code on Wages 50% Rule as pure functions verified by Vitest.
