@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AttendanceRouteImport } from './routes/attendance'
 import { Route as EmployeesRouteImport } from './routes/employees'
 import { Route as LeaveRouteImport } from './routes/leave'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as PayrollRouteImport } from './routes/payroll'
 import { Route as SettingsRouteImport } from './routes/settings'
 
@@ -36,6 +37,11 @@ const LeaveRoute = LeaveRouteImport.update({
   path: '/leave',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PayrollRoute = PayrollRouteImport.update({
   id: '/payroll',
   path: '/payroll',
@@ -52,6 +58,7 @@ export interface FileRoutesByFullPath {
   '/attendance': typeof AttendanceRoute
   '/employees': typeof EmployeesRoute
   '/leave': typeof LeaveRoute
+  '/login': typeof LoginRoute
   '/payroll': typeof PayrollRoute
   '/settings': typeof SettingsRoute
 }
@@ -60,6 +67,7 @@ export interface FileRoutesByTo {
   '/attendance': typeof AttendanceRoute
   '/employees': typeof EmployeesRoute
   '/leave': typeof LeaveRoute
+  '/login': typeof LoginRoute
   '/payroll': typeof PayrollRoute
   '/settings': typeof SettingsRoute
 }
@@ -69,21 +77,36 @@ export interface FileRoutesById {
   '/attendance': typeof AttendanceRoute
   '/employees': typeof EmployeesRoute
   '/leave': typeof LeaveRoute
+  '/login': typeof LoginRoute
   '/payroll': typeof PayrollRoute
   '/settings': typeof SettingsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/attendance' | '/employees' | '/leave' | '/payroll' | '/settings'
+    | '/'
+    | '/attendance'
+    | '/employees'
+    | '/leave'
+    | '/login'
+    | '/payroll'
+    | '/settings'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/attendance' | '/employees' | '/leave' | '/payroll' | '/settings'
+  to:
+    | '/'
+    | '/attendance'
+    | '/employees'
+    | '/leave'
+    | '/login'
+    | '/payroll'
+    | '/settings'
   id:
     | '__root__'
     | '/'
     | '/attendance'
     | '/employees'
     | '/leave'
+    | '/login'
     | '/payroll'
     | '/settings'
   fileRoutesById: FileRoutesById
@@ -93,6 +116,7 @@ export interface RootRouteChildren {
   AttendanceRoute: typeof AttendanceRoute
   EmployeesRoute: typeof EmployeesRoute
   LeaveRoute: typeof LeaveRoute
+  LoginRoute: typeof LoginRoute
   PayrollRoute: typeof PayrollRoute
   SettingsRoute: typeof SettingsRoute
 }
@@ -127,6 +151,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LeaveRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/payroll': {
       id: '/payroll'
       path: '/payroll'
@@ -149,6 +180,7 @@ const rootRouteChildren: RootRouteChildren = {
   AttendanceRoute: AttendanceRoute,
   EmployeesRoute: EmployeesRoute,
   LeaveRoute: LeaveRoute,
+  LoginRoute: LoginRoute,
   PayrollRoute: PayrollRoute,
   SettingsRoute: SettingsRoute,
 }

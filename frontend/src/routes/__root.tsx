@@ -3,12 +3,18 @@ import {
   Link,
   Outlet,
   createRootRouteWithContext,
+  useNavigate,
   useRouter,
+  useRouterState,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
+import { useEffect } from "react";
 
 import { AppShell } from "@/components/hr/app-shell";
 import { HRProvider } from "@/components/hr/hr-context";
+import { CreateCompanyDialog } from "@/components/org/create-company-dialog";
+import { Toaster } from "@/components/ui/sonner";
+import { SessionProvider, useSession } from "@/context/session-context";
 
 function NotFoundComponent() {
   return (
@@ -73,12 +79,42 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   errorComponent: ErrorComponent,
 });
 
-function RootComponent() {
+function RootShellRouter() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { authenticated } = useSession();
+  const navigate = useNavigate();
+  const isLoginRoute = pathname === "/login";
+
+  useEffect(() => {
+    if (!authenticated && !isLoginRoute) {
+      void navigate({ to: "/login" });
+    }
+  }, [authenticated, isLoginRoute, navigate]);
+
+  if (isLoginRoute) {
+    return (
+      <>
+        <Outlet />
+        <CreateCompanyDialog />
+        <Toaster position="top-right" closeButton />
+      </>
+    );
+  }
+
   return (
     <HRProvider>
       <AppShell>
         <Outlet />
       </AppShell>
+      <CreateCompanyDialog />
     </HRProvider>
+  );
+}
+
+function RootComponent() {
+  return (
+    <SessionProvider>
+      <RootShellRouter />
+    </SessionProvider>
   );
 }
