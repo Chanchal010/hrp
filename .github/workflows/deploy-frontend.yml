@@ -1,0 +1,139 @@
+name: Frontend CI & Deploy
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "frontend/**"
+      - ".github/workflows/deploy-frontend.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "frontend/**"
+      - ".github/workflows/deploy-frontend.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-frontend-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: Lint, Test & Build Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npm run test -- --run
+
+      - name: Typecheck & build static bundle
+        run: npm run build
+
+      - name: Upload built dist artifact
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    name: Deploy Static SPA to VPS
+    needs: ci
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download built dist artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist
+
+      - name: Configure SSH client
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "::error::Missing VPS_HOST or VPS_SSH_KEY repository secret."
+            exit 1
+          fi
+          PORT="${VPS_PORT:-22}"
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "$PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Sync dist to staging directory and swap atomically
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          TARGET_DIR: /var/www/servicedial-hrms
+        run: |
+          PORT="${VPS_PORT:-22}"
+          USER="${VPS_USER:-root}"
+          STAGING_DIR="/tmp/servicedial-hrms-dist-${GITHUB_RUN_ID}"
+
+          tar -C dist -czf - . | ssh -p "$PORT" -i ~/.ssh/deploy_key "${USER}@${VPS_HOST}" "
+            set -euo pipefail
+            mkdir -p '${STAGING_DIR}'
+            tar -xzf - -C '${STAGING_DIR}'
+          "
+
+          ssh -p "$PORT" -i ~/.ssh/deploy_key "${USER}@${VPS_HOST}" bash -s <<REMOTE
+          set -euo pipefail
+          SUDO=""
+          if [ "\$(id -u)" -ne 0 ]; then SUDO="sudo"; fi
+
+          \$SUDO rm -rf "${TARGET_DIR}.new" "${TARGET_DIR}.old"
+          \$SUDO mv "${STAGING_DIR}" "${TARGET_DIR}.new"
+          \$SUDO chown -R www-data:www-data "${TARGET_DIR}.new"
+          \$SUDO chmod -R 755 "${TARGET_DIR}.new"
+
+          if [ -d "${TARGET_DIR}" ]; then
+            \$SUDO mv "${TARGET_DIR}" "${TARGET_DIR}.old"
+          fi
+          \$SUDO mv "${TARGET_DIR}.new" "${TARGET_DIR}"
+          \$SUDO rm -rf "${TARGET_DIR}.old"
+
+          ls -la "${TARGET_DIR}"
+          REMOTE
+
+      - name: Verify live HTTPS endpoint
+        env:
+          FRONTEND_URL: ${{ vars.FRONTEND_URL }}
+        run: |
+          URL="${FRONTEND_URL:-https://hrp.servicedialtm.com}"
+          curl -fsSI "${URL}/"
+          curl -fsSI "${URL}/login"
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key ~/.ssh/known_hosts
