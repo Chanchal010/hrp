@@ -31,6 +31,7 @@ Each feature connects directly to the ones before it:
 8. **Phase 7 — Live Relational Overview Dashboard (`/`) & Final E2E Frontend Audit:** Replace all hardcoded KPIs (`231`, `₹18.64L`) with real live computed metrics per Company & Role, full Vitest suite, `tsc --noEmit`, `eslint`, and static `vite build` verification.
 9. **Phase 8 — PlatformOwner Console (`/platform`), Single-TenantOwner Guard & Owner Partial-Access Delegation:** Separate vendor control plane (`PlatformOwner` role with peer-operator creation, client PEPM billing/seat/suspension controls, & workspace inspection), strict client sidebar tenant isolation (`listCompaniesForSession`), 1-`TenantOwner`-per-company rule, and `OwnerDelegated` partial-permission logins in `/settings`.
 10. **Phase 9 — Strict Role UI/Data Scoping, Biometric Removal, Monthly 1–31 Register & Bottom Swipe Toasts:** Removed header role-switch toggle, enforced `getVisibleEmployeeIds` across all routes/tabs/search/notifications, stripped all Biometric UI/hardware features cleanly, moved notifications to bottom-right with swipe-to-dismiss (`Sonner`), and built the inline-clickable Monthly `1–31` + Daily attendance register.
+11. **Phase 11 — Unauthenticated First-Load Guard & Git Deployment Pipeline (`Chanchal010/hrp`):** Fixed `DEFAULT_SESSION.authenticated` from `true` to `false` so first-time browser visits always land on `/login` instead of auto-entering `ServiceDial`, prevented `<AppShell>` flash before redirect, and set up `https://github.com/Chanchal010/hrp.git` (replacing legacy Frappe repo) for git-based VPS deployments.
 
 ---
 
@@ -57,7 +58,7 @@ Each feature connects directly to the ones before it:
 ---
 
 ## 5. Active Phase Ledger & Rulings
-* **[Status]** Phases 0–10 Frontend COMPLETE & VERIFIED. Ready for interactive preview and FastAPI + PostgreSQL RLS backend build.
+* **[Status]** Phases 0–11 Frontend COMPLETE & VERIFIED. Ready for live HTTPS verification (`hrp.servicedialtm.com`) and FastAPI + PostgreSQL RLS backend build.
 * **Ruling 0.1:** Preserved `screenshot-perfect/` untouched to respect Lovable git history; copied clean source into `servicedial-hrms/frontend/` and removed Nitro/TanStack Start SSR + unused `recharts`/`embla` template bloat so frontend builds strictly as static HTML/JS/CSS for Caddy.
 * **Ruling 1.1:** `domain-engine.ts` + `hrms-api.ts` enforce strict `tenantId` isolation, cycle checks, date-versioned WB PT (Oct 1, 2026), FY26-27 New Tax Regime Sec 87A + marginal relief, and Code on Wages 50% Rule as pure functions verified by Vitest.
 * **Ruling 7.1:** Code-split vendor chunks (`react-vendor`, `tanstack-vendor`, `radix-vendor`, `icons-vendor`) + dynamic route chunks via `@tanstack/router-plugin` `autoCodeSplitting: true` so every static asset chunk stays lightweight on budget servers.

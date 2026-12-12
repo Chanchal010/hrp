@@ -28,8 +28,22 @@ describe("Multi-tenant HR, Onboarding, Attendance, Leaves & Payroll workflows", 
     hrmsApi.resetDemoDb();
   });
 
-  it("isolates tenant data strictly when switching companies", async () => {
+  it("starts unauthenticated on first load so visitors are routed to /login", () => {
     const { result } = renderHook(() => useSession(), { wrapper: makeWrapper() });
+    expect(result.current.authenticated).toBe(false);
+    expect(result.current.currentUser).toBeNull();
+    expect(result.current.activeTenantId).toBe("");
+  });
+
+  it("isolates tenant data strictly when switching companies", async () => {
+    const auth = await hrmsApi.login({
+      identifier: "chanchal@servicedial.in",
+      password: "demo1234",
+    });
+    const { result } = renderHook(() => useSession(), { wrapper: makeWrapper() });
+    act(() => {
+      result.current.completeLogin(auth.matches[0]!.company.id, auth.matches[0]!.user);
+    });
     await waitFor(() => expect(result.current.snapshot?.company.id).toBe("tenant-sd-wb"));
     expect(result.current.snapshot?.employees.length).toBe(8);
 
@@ -69,7 +83,14 @@ describe("Multi-tenant HR, Onboarding, Attendance, Leaves & Payroll workflows", 
   });
 
   it("provisions employee + login account atomically without separate user creation", async () => {
+    const auth = await hrmsApi.login({
+      identifier: "chanchal@servicedial.in",
+      password: "demo1234",
+    });
     const { result } = renderHook(() => useSession(), { wrapper: makeWrapper() });
+    act(() => {
+      result.current.completeLogin(auth.matches[0]!.company.id, auth.matches[0]!.user);
+    });
     await waitFor(() => expect(result.current.currentUser).not.toBeNull());
 
     const owner = result.current.currentUser!;
@@ -167,8 +188,17 @@ describe("Multi-tenant HR, Onboarding, Attendance, Leaves & Payroll workflows", 
   });
 
   it("keeps HRContext bridge working and reflects Employee RBAC view", async () => {
-    const { result } = renderHook(() => useHR(), { wrapper: makeWrapper() });
-    await waitFor(() => expect(result.current.employees.length).toBe(8));
-    expect(result.current.approvals.length).toBeGreaterThan(0);
+    const auth = await hrmsApi.login({
+      identifier: "chanchal@servicedial.in",
+      password: "demo1234",
+    });
+    const { result } = renderHook(() => ({ session: useSession(), hr: useHR() }), {
+      wrapper: makeWrapper(),
+    });
+    act(() => {
+      result.current.session.completeLogin(auth.matches[0]!.company.id, auth.matches[0]!.user);
+    });
+    await waitFor(() => expect(result.current.hr.employees.length).toBe(8));
+    expect(result.current.hr.approvals.length).toBeGreaterThan(0);
   });
 });

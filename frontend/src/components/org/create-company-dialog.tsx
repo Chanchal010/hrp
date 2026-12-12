@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { Building2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
@@ -51,6 +52,7 @@ const INITIAL_FORM = {
 };
 
 export function CreateCompanyDialog() {
+  const navigate = useNavigate();
   const {
     createCompanyOpen,
     setCreateCompanyOpen,
@@ -85,6 +87,7 @@ export function CreateCompanyDialog() {
       await invalidateTenant();
       if (!isPlatformOwner) {
         completeLogin(company.id, ownerUser);
+        void navigate({ to: "/" });
       }
       setCreateCompanyOpen(false);
       setForm(INITIAL_FORM);

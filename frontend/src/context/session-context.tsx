@@ -25,11 +25,11 @@ interface PersistedSession {
 const SESSION_STORAGE_KEY = "servicedial_session_v1";
 
 const DEFAULT_SESSION: PersistedSession = {
-  authenticated: true,
+  authenticated: false,
   sessionType: "tenant",
-  tenantId: "tenant-sd-wb",
+  tenantId: "",
   inspectedTenantId: null,
-  userId: "tenant-sd-wb-usr-owner",
+  userId: "",
   viewRoleOverride: null,
 };
 
@@ -39,12 +39,14 @@ function loadPersistedSession(): PersistedSession {
     const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
     if (!raw) return DEFAULT_SESSION;
     const parsed = JSON.parse(raw) as Partial<PersistedSession>;
+    const authenticated = parsed.authenticated === true;
+    if (!authenticated) return DEFAULT_SESSION;
     return {
-      authenticated: parsed.authenticated ?? true,
+      authenticated: true,
       sessionType: parsed.sessionType ?? "tenant",
-      tenantId: parsed.tenantId ?? DEFAULT_SESSION.tenantId,
+      tenantId: parsed.tenantId ?? "",
       inspectedTenantId: parsed.inspectedTenantId ?? null,
-      userId: parsed.userId || DEFAULT_SESSION.userId,
+      userId: parsed.userId ?? "",
       viewRoleOverride: parsed.viewRoleOverride ?? null,
     };
   } catch {
@@ -100,20 +102,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
   }, [session]);
 
-  const isPlatformOwner = session.sessionType === "platform";
+  const isPlatformOwner = session.authenticated && session.sessionType === "platform";
   const inspectedTenantId = isPlatformOwner ? session.inspectedTenantId : null;
-  const resolvedTenantId = isPlatformOwner ? (session.inspectedTenantId ?? "") : session.tenantId;
+  const resolvedTenantId = !session.authenticated
+    ? ""
+    : isPlatformOwner
+      ? (session.inspectedTenantId ?? "")
+      : session.tenantId;
 
   const platformQuery = useQuery({
     queryKey: qk.platformOverview,
     queryFn: () => hrmsApi.listPlatformOverview(),
-    enabled: isPlatformOwner,
+    enabled: session.authenticated && isPlatformOwner,
   });
 
   const snapshotQuery = useQuery({
     queryKey: qk.tenantSnapshot(resolvedTenantId),
     queryFn: () => hrmsApi.getTenantSnapshot(resolvedTenantId),
-    enabled: Boolean(resolvedTenantId),
+    enabled: session.authenticated && Boolean(resolvedTenantId),
   });
 
   const snapshot = snapshotQuery.data;
@@ -125,6 +131,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [isPlatformOwner, platformQuery.data?.platformOwners, session.userId]);
 
   const currentUser = useMemo<UserAccount | null>(() => {
+    if (!session.authenticated) return null;
     if (isPlatformOwner) {
       if (!platformUser) return null;
       return {
@@ -151,7 +158,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       snapshot.users[0] ??
       null
     );
-  }, [isPlatformOwner, platformUser, snapshot, session.userId, resolvedTenantId]);
+  }, [
+    session.authenticated,
+    isPlatformOwner,
+    platformUser,
+    snapshot,
+    session.userId,
+    resolvedTenantId,
+  ]);
 
   const companiesQuery = useQuery({
     queryKey: [...qk.companies, isPlatformOwner ? "platform" : (currentUser?.email ?? "anon")],
@@ -160,7 +174,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         isPlatformOwner,
         email: currentUser?.email ?? null,
       }),
-    enabled: isPlatformOwner || Boolean(currentUser?.email),
+    enabled: session.authenticated && (isPlatformOwner || Boolean(currentUser?.email)),
   });
 
   const effectiveRole: RoleKey = session.viewRoleOverride ?? currentUser?.role ?? "Employee";
@@ -287,7 +301,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   function logout() {
-    setSession((prev) => ({ ...prev, authenticated: false, viewRoleOverride: null }));
+    setDirectorySearch("");
+    setSession(DEFAULT_SESSION);
+    queryClient.removeQueries();
     toast.info("Signed out of ServiceDial HRMS");
   }
 

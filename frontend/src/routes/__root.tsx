@@ -87,9 +87,13 @@ function RootShellRouter() {
 
   useEffect(() => {
     if (!authenticated && !isLoginRoute) {
-      void navigate({ to: "/login" });
+      void navigate({ to: "/login", replace: true });
     }
   }, [authenticated, isLoginRoute, navigate]);
+
+  if (!authenticated && !isLoginRoute) {
+    return null;
+  }
 
   if (isLoginRoute) {
     return (

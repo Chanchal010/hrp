@@ -388,7 +388,6 @@ function LoginPage() {
           type="button"
           onClick={() => {
             setCreateCompanyOpen(true);
-            navigate({ to: "/" });
           }}
           className="font-semibold text-primary hover:underline"
         >
