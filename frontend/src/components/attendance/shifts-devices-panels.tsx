@@ -1,22 +1,15 @@
 import { useState, type FormEvent } from "react";
-import {
-  AlertTriangle,
-  Check,
-  Clock3,
-  Copy,
-  Fingerprint,
-  Moon,
-  Plus,
-  Router,
-  ShieldAlert,
-  X,
-} from "lucide-react";
+import { Check, CheckCheck, Clock3, Moon, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { useSession } from "@/context/session-context";
-import { evaluateShiftWindow, formatINR } from "@/lib/domain-engine";
+import {
+  evaluateShiftWindow,
+  formatINR,
+  resolveHolidayCalendarForEmployee,
+} from "@/lib/domain-engine";
 import { hrmsApi } from "@/services/hrms-api";
-import type { ShiftDefinition } from "@/types/hrms";
+import type { AttendanceDailyRecord, ShiftDefinition } from "@/types/hrms";
 import { EmployeeAvatar, StatusBadge } from "@/components/hr/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,6 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -45,13 +39,434 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
+
+const MONTH_OPTIONS = [
+  { key: "2026-12", label: "December 2026", days: 31 },
+  { key: "2026-11", label: "November 2026", days: 30 },
+];
+
+export function MonthlyAttendanceSheet({
+  readOnlySelf = false,
+  onInspectRecord,
+}: {
+  readOnlySelf?: boolean;
+  onInspectRecord?: (rec: AttendanceDailyRecord) => void;
+}) {
+  const {
+    activeTenantId,
+    snapshot,
+    currentUser,
+    visibleEmployeeIds,
+    hasPermission,
+    invalidateTenant,
+  } = useSession();
+
+  const canMark = !readOnlySelf && hasPermission("attendance:approve");
+  const [monthKey, setMonthKey] = useState("2026-12");
+  const [deptFilter, setDeptFilter] = useState("ALL");
+  const [search, setSearch] = useState("");
+  const [openCellKey, setOpenCellKey] = useState<string | null>(null);
+
+  const monthMeta = MONTH_OPTIONS.find((m) => m.key === monthKey) ?? MONTH_OPTIONS[0]!;
+  const dayNumbers = Array.from({ length: monthMeta.days }, (_, idx) => idx + 1);
+
+  const employees = (snapshot?.employees ?? []).filter(
+    (e) =>
+      visibleEmployeeIds.has(e.id) &&
+      e.status !== "Left" &&
+      (deptFilter === "ALL" || e.departmentId === deptFilter) &&
+      `${e.name} ${e.code} ${e.designation}`.toLowerCase().includes(search.toLowerCase()),
+  );
+  const departments = snapshot?.departments ?? [];
+  const deptMap = new Map(departments.map((d) => [d.id, d.name]));
+  const attendance = snapshot?.attendance ?? [];
+  const lockedRun = snapshot?.payrollRuns.find(
+    (r) => r.monthKey === monthKey && r.status === "Locked",
+  );
+
+  const attLookup = new Map<string, AttendanceDailyRecord>();
+  for (const a of attendance) {
+    if (a.attendanceDate.startsWith(monthKey)) {
+      attLookup.set(`${a.employeeId}|${a.attendanceDate}`, a);
+    }
+  }
+
+  async function handleMarkCell(
+    employeeId: string,
+    dateStr: string,
+    status: "Present" | "HalfDay" | "Absent" | "Clear",
+  ) {
+    if (!currentUser) return;
+    try {
+      await hrmsApi.markEmployeeAttendanceStatus(activeTenantId, currentUser, {
+        employeeId,
+        attendanceDate: dateStr,
+        status,
+      });
+      await invalidateTenant();
+      setOpenCellKey(null);
+      toast.success(
+        status === "Clear"
+          ? `Cleared ${dateStr} attendance mark`
+          : `Marked ${status} for ${dateStr}`,
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Unable to update attendance");
+    }
+  }
+
+  async function handleBulkPresentToday() {
+    if (!currentUser) return;
+    try {
+      const count = await hrmsApi.bulkMarkAttendance(activeTenantId, currentUser, {
+        attendanceDate: `${monthKey}-11`,
+        employeeIds: employees.map((e) => e.id),
+        status: "Present",
+      });
+      await invalidateTenant();
+      toast.success(
+        count > 0
+          ? `Marked ${count} unmarked employee(s) Present for ${monthKey}-11`
+          : "All visible employees already have an entry for 11 Dec",
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Bulk update failed");
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card className="flex flex-wrap items-center gap-3 p-4">
+        <Select value={monthKey} onValueChange={setMonthKey}>
+          <SelectTrigger className="h-9 w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {MONTH_OPTIONS.map((m) => (
+              <SelectItem key={m.key} value={m.key}>
+                {m.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        {!readOnlySelf && visibleEmployeeIds.size > 1 ? (
+          <>
+            <Select value={deptFilter} onValueChange={setDeptFilter}>
+              <SelectTrigger className="h-9 w-44">
+                <SelectValue placeholder="All departments" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All departments</SelectItem>
+                {departments.map((d) => (
+                  <SelectItem key={d.id} value={d.id}>
+                    {d.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <div className="relative min-w-44 flex-1 sm:max-w-xs">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search employee or code..."
+                className="h-9 pl-8 text-xs"
+              />
+            </div>
+          </>
+        ) : null}
+
+        <div className="ml-auto flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="inline-flex items-center gap-1 rounded bg-success-soft px-2 py-0.5 font-semibold text-success">
+            P = Present
+          </span>
+          <span className="inline-flex items-center gap-1 rounded bg-warning-soft px-2 py-0.5 font-semibold text-warning">
+            HD = Half Day
+          </span>
+          <span className="inline-flex items-center gap-1 rounded bg-destructive/10 px-2 py-0.5 font-semibold text-destructive">
+            A = Absent
+          </span>
+          <span className="inline-flex items-center gap-1 rounded bg-info-soft px-2 py-0.5 font-semibold text-info">
+            L = Leave
+          </span>
+          {canMark && !lockedRun && monthKey === "2026-12" ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8"
+              onClick={() => void handleBulkPresentToday()}
+            >
+              <CheckCheck className="h-3.5 w-3.5" />
+              Mark Unmarked Today (P)
+            </Button>
+          ) : null}
+        </div>
+      </Card>
+
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3.5">
+          <div>
+            <h2 className="font-display text-base font-bold">
+              Monthly Attendance Sheet — {monthMeta.label}
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {canMark
+                ? "Click any date cell (1–31) to mark Present, Half Day, or Absent immediately."
+                : "Read-only monthly attendance record scoped to your visibility."}
+            </p>
+          </div>
+          {lockedRun ? <Badge variant="warning">Payroll Locked (Read-Only)</Badge> : null}
+        </div>
+
+        <div className="w-full overflow-x-auto">
+          <table className="w-full border-collapse text-xs">
+            <thead>
+              <tr className="border-b bg-muted/50 text-muted-foreground">
+                <th className="w-9 px-2.5 py-2.5 text-left font-semibold">Sl</th>
+                <th className="hidden min-w-28 px-2.5 py-2.5 text-left font-semibold sm:table-cell">
+                  Dept / Role
+                </th>
+                <th className="sticky left-0 z-20 min-w-44 border-r bg-muted/95 px-3 py-2.5 text-left font-semibold backdrop-blur">
+                  Employee Name
+                </th>
+                {dayNumbers.map((d) => {
+                  const isFocusDay = monthKey === "2026-12" && d === 11;
+                  return (
+                    <th
+                      key={d}
+                      className={cn(
+                        "min-w-8 px-1 py-2.5 text-center font-semibold tabular-nums",
+                        isFocusDay && "bg-primary/15 text-primary",
+                      )}
+                    >
+                      {d}
+                    </th>
+                  );
+                })}
+                <th className="border-l bg-muted/40 px-2 py-2.5 text-center font-bold text-success">
+                  P
+                </th>
+                <th className="bg-muted/40 px-2 py-2.5 text-center font-bold text-warning">HD</th>
+                <th className="bg-muted/40 px-2 py-2.5 text-center font-bold text-destructive">
+                  A
+                </th>
+                <th className="bg-muted/40 px-2 py-2.5 text-center font-bold text-info">L</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {employees.map((emp, idx) => {
+                const calResult = snapshot
+                  ? resolveHolidayCalendarForEmployee(
+                      emp,
+                      snapshot.holidayCalendars,
+                      snapshot.holidayAssignments,
+                      `${monthKey}-01`,
+                    )
+                  : undefined;
+                const holidayByDate = new Map(
+                  calResult?.calendar?.entries.map((h) => [h.date, h]) ?? [],
+                );
+
+                let countP = 0;
+                let countHd = 0;
+                let countA = 0;
+                let countL = 0;
+
+                return (
+                  <tr key={emp.id} className="hover:bg-muted/20">
+                    <td className="px-2.5 py-2 text-muted-foreground tabular-nums">{idx + 1}</td>
+                    <td className="hidden px-2.5 py-2 text-muted-foreground sm:table-cell">
+                      <p className="truncate font-medium text-foreground">
+                        {deptMap.get(emp.departmentId) ?? "—"}
+                      </p>
+                      <p className="truncate text-[10px]">{emp.designation}</p>
+                    </td>
+                    <td className="sticky left-0 z-10 border-r bg-card px-3 py-2">
+                      <p className="truncate font-semibold text-foreground">{emp.name}</p>
+                      <p className="font-mono text-[10px] text-muted-foreground">{emp.code}</p>
+                    </td>
+                    {dayNumbers.map((d) => {
+                      const dateStr = `${monthKey}-${String(d).padStart(2, "0")}`;
+                      const rec = attLookup.get(`${emp.id}|${dateStr}`);
+                      const hol = holidayByDate.get(dateStr);
+                      const isSunday = new Date(`${dateStr}T00:00:00`).getDay() === 0;
+                      const cellKey = `${emp.id}|${dateStr}`;
+
+                      if (rec?.status === "Present") countP += 1;
+                      else if (rec?.status === "HalfDay") countHd += 1;
+                      else if (rec?.status === "Absent") countA += 1;
+                      else if (rec?.status === "OnLeave") countL += 1;
+
+                      let symbol = "·";
+                      let cellClass = "text-muted-foreground/60 hover:bg-muted";
+                      if (rec) {
+                        if (rec.status === "Present") {
+                          symbol = "P";
+                          cellClass = rec.isLate
+                            ? "bg-success-soft text-success ring-1 ring-inset ring-warning/50 font-bold"
+                            : "bg-success-soft text-success font-bold";
+                        } else if (rec.status === "HalfDay") {
+                          symbol = "HD";
+                          cellClass = "bg-warning-soft text-warning font-bold";
+                        } else if (rec.status === "Absent") {
+                          symbol = "A";
+                          cellClass = "bg-destructive/15 text-destructive font-bold";
+                        } else if (rec.status === "OnLeave") {
+                          symbol = "L";
+                          cellClass = "bg-info-soft text-info font-bold";
+                        } else {
+                          symbol = "!";
+                          cellClass = "bg-warning-soft text-warning font-bold";
+                        }
+                      } else if (hol?.isWeeklyOff || isSunday) {
+                        symbol = "WO";
+                        cellClass = "bg-muted/40 text-muted-foreground/70 text-[10px]";
+                      } else if (hol) {
+                        symbol = "H";
+                        cellClass = "bg-muted/60 text-muted-foreground text-[10px] font-semibold";
+                      }
+
+                      if (!canMark || lockedRun) {
+                        return (
+                          <td key={d} className="p-0.5 text-center">
+                            <button
+                              type="button"
+                              title={`${emp.name} · ${dateStr} (${rec?.status ?? hol?.name ?? "Unmarked"})`}
+                              onClick={() => rec && onInspectRecord?.(rec)}
+                              className={cn(
+                                "inline-flex h-7 w-7 items-center justify-center rounded text-[11px] transition-colors",
+                                cellClass,
+                              )}
+                            >
+                              {symbol}
+                            </button>
+                          </td>
+                        );
+                      }
+
+                      return (
+                        <td key={d} className="p-0.5 text-center">
+                          <Popover
+                            open={openCellKey === cellKey}
+                            onOpenChange={(isOpen) => setOpenCellKey(isOpen ? cellKey : null)}
+                          >
+                            <PopoverTrigger asChild>
+                              <button
+                                type="button"
+                                title={`${emp.name} · ${dateStr} — click to mark`}
+                                className={cn(
+                                  "inline-flex h-7 w-7 items-center justify-center rounded text-[11px] transition-colors hover:ring-1 hover:ring-primary",
+                                  cellClass,
+                                )}
+                              >
+                                {symbol}
+                              </button>
+                            </PopoverTrigger>
+                            <PopoverContent align="center" className="w-52 space-y-2 p-2.5 text-xs">
+                              <div className="border-b pb-1.5">
+                                <p className="font-semibold text-foreground">{emp.name}</p>
+                                <p className="text-[11px] text-muted-foreground">
+                                  {dateStr} {rec?.firstIn ? `· In ${rec.firstIn}` : ""}
+                                </p>
+                              </div>
+                              <div className="grid grid-cols-3 gap-1">
+                                <Button
+                                  size="sm"
+                                  variant={rec?.status === "Present" ? "default" : "outline"}
+                                  className="h-7 px-1.5 text-[11px]"
+                                  onClick={() => void handleMarkCell(emp.id, dateStr, "Present")}
+                                >
+                                  Present
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant={rec?.status === "HalfDay" ? "default" : "outline"}
+                                  className="h-7 px-1.5 text-[11px]"
+                                  onClick={() => void handleMarkCell(emp.id, dateStr, "HalfDay")}
+                                >
+                                  Half Day
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant={rec?.status === "Absent" ? "destructive" : "outline"}
+                                  className="h-7 px-1.5 text-[11px]"
+                                  onClick={() => void handleMarkCell(emp.id, dateStr, "Absent")}
+                                >
+                                  Absent
+                                </Button>
+                              </div>
+                              <div className="flex items-center justify-between pt-0.5">
+                                {rec ? (
+                                  <button
+                                    type="button"
+                                    className="text-[11px] text-primary hover:underline"
+                                    onClick={() => {
+                                      setOpenCellKey(null);
+                                      onInspectRecord?.(rec);
+                                    }}
+                                  >
+                                    Inspect times
+                                  </button>
+                                ) : (
+                                  <span />
+                                )}
+                                {rec ? (
+                                  <button
+                                    type="button"
+                                    className="text-[11px] text-muted-foreground hover:text-destructive"
+                                    onClick={() => void handleMarkCell(emp.id, dateStr, "Clear")}
+                                  >
+                                    Clear
+                                  </button>
+                                ) : null}
+                              </div>
+                            </PopoverContent>
+                          </Popover>
+                        </td>
+                      );
+                    })}
+                    <td className="border-l bg-muted/20 px-2 py-2 text-center font-bold text-success tabular-nums">
+                      {countP}
+                    </td>
+                    <td className="bg-muted/20 px-2 py-2 text-center font-bold text-warning tabular-nums">
+                      {countHd}
+                    </td>
+                    <td className="bg-muted/20 px-2 py-2 text-center font-bold text-destructive tabular-nums">
+                      {countA}
+                    </td>
+                    <td className="bg-muted/20 px-2 py-2 text-center font-bold text-info tabular-nums">
+                      {countL}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
+  );
+}
 
 export function ShiftsTab() {
-  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } = useSession();
+  const {
+    activeTenantId,
+    snapshot,
+    currentUser,
+    visibleEmployeeIds,
+    isPlatformOwner,
+    hasPermission,
+    invalidateTenant,
+  } = useSession();
+
   const canApprove = hasPermission("attendance:approve");
+  const canEditTemplates =
+    isPlatformOwner || hasPermission("org:manage") || currentUser?.role === "HRAdmin";
 
   const shifts = snapshot?.shifts ?? [];
-  const employees = snapshot?.employees ?? [];
+  const employees = (snapshot?.employees ?? []).filter((e) => visibleEmployeeIds.has(e.id));
 
   const [shiftModalOpen, setShiftModalOpen] = useState(false);
   const [form, setForm] = useState({
@@ -113,7 +528,7 @@ export function ShiftsTab() {
   return (
     <div className="space-y-5">
       <Card className="overflow-hidden">
-        <div className="flex items-center justify-between border-b p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b p-5">
           <div>
             <h2 className="font-display text-base font-bold">
               Shift Definitions &amp; Midnight-Crossing Rules
@@ -123,7 +538,7 @@ export function ShiftsTab() {
               punches to shift start date.
             </p>
           </div>
-          {canApprove ? (
+          {canEditTemplates ? (
             <Button size="sm" onClick={() => setShiftModalOpen(true)}>
               <Plus />
               New Shift
@@ -189,9 +604,11 @@ export function ShiftsTab() {
 
       <Card className="overflow-hidden">
         <div className="border-b p-5">
-          <h3 className="font-display text-base font-bold">Employee Shift Roster</h3>
+          <h3 className="font-display text-base font-bold">
+            Employee Shift Roster ({employees.length})
+          </h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            Changes take effect immediately for upcoming attendance matching.
+            Scoped to your managed staff. Changes take effect immediately for attendance marking.
           </p>
         </div>
         <Table>
@@ -271,7 +688,7 @@ export function ShiftsTab() {
                 />
               </label>
               <label className="grid gap-1 text-xs font-medium">
-                Check-in Buffer Before (min)
+                Check-In Buffer (min before)
                 <Input
                   type="number"
                   min={0}
@@ -280,7 +697,7 @@ export function ShiftsTab() {
                 />
               </label>
               <label className="grid gap-1 text-xs font-medium">
-                Check-out Buffer After (min)
+                Check-Out Buffer (min after)
                 <Input
                   type="number"
                   min={0}
@@ -289,20 +706,17 @@ export function ShiftsTab() {
                 />
               </label>
             </div>
-            {!windowEval.isValid ? (
-              <div className="flex items-center gap-2 rounded-lg bg-destructive/10 p-2.5 text-xs text-destructive">
-                <ShieldAlert className="h-4 w-4 shrink-0" />
-                {windowEval.error}
-              </div>
-            ) : (
-              <div className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-                Core: {(windowEval.coreMinutes / 60).toFixed(1)}h · Window:{" "}
-                {(windowEval.totalWindowMinutes / 60).toFixed(1)}h{" "}
-                {windowEval.isOvernight ? "· Detected Overnight Shift" : ""}
-              </div>
-            )}
-            <label className="flex items-center justify-between rounded-lg border px-3 py-2.5 text-xs">
-              <span>Allow Overtime after standard hours</span>
+            <div className="rounded-lg border bg-muted/40 p-3 text-xs">
+              <p className="font-semibold">
+                Window Length: {(windowEval.totalWindowMinutes / 60).toFixed(1)} hrs{" "}
+                {windowEval.isOvernight ? "(Overnight — attributed to start date)" : ""}
+              </p>
+              {!windowEval.isValid ? (
+                <p className="mt-1 font-medium text-destructive">{windowEval.error}</p>
+              ) : null}
+            </div>
+            <label className="flex items-center justify-between text-xs font-medium">
+              Allow Overtime Calculation
               <Switch
                 checked={form.allowOvertime}
                 onCheckedChange={(allowOvertime) => setForm({ ...form, allowOvertime })}
@@ -323,269 +737,17 @@ export function ShiftsTab() {
   );
 }
 
-export function BiometricDevicesTab() {
-  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } = useSession();
-  const canManage = hasPermission("attendance:devices");
-
-  const devices = snapshot?.biometricDevices ?? [];
-  const locations = snapshot?.locations ?? [];
-  const employees = snapshot?.employees ?? [];
-  const quarantined = (snapshot?.rawPunches ?? []).filter((p) => Boolean(p.quarantineReason));
-
-  const [devModalOpen, setDevModalOpen] = useState(false);
-  const [devForm, setDevForm] = useState({
-    serialNumber: "",
-    name: "",
-    model: "ZKTeco K40 ADMS",
-    locationId: locations[0]?.id ?? "",
-  });
-
-  const [mappingChoice, setMappingChoice] = useState<Record<string, string>>({});
-
-  async function handleRegisterDevice(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!currentUser) return;
-    try {
-      await hrmsApi.registerBiometricDevice(activeTenantId, currentUser, {
-        serialNumber: devForm.serialNumber.toUpperCase(),
-        name: devForm.name,
-        model: devForm.model,
-        locationId: devForm.locationId || locations[0]!.id,
-        status: "Connected",
-      });
-      await invalidateTenant();
-      setDevModalOpen(false);
-      setDevForm({ ...devForm, serialNumber: "", name: "" });
-      toast.success("Biometric terminal whitelisted for ADMS /iclock push");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to register");
-    }
-  }
-
-  async function resolveQuarantine(rawId: string) {
-    if (!currentUser) return;
-    const empId = mappingChoice[rawId] ?? employees[0]?.id;
-    if (!empId) return;
-    try {
-      await hrmsApi.mapQuarantinedPunch(activeTenantId, currentUser, rawId, empId);
-      await invalidateTenant();
-      toast.success("Orphan punch mapped & synced to Attendance Register");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Mapping failed");
-    }
-  }
-
-  return (
-    <div className="space-y-5">
-      <Card className="overflow-hidden">
-        <div className="flex items-center justify-between border-b p-5">
-          <div>
-            <h2 className="font-display text-base font-bold">
-              ZKTeco / eSSL ADMS Biometric Devices (`/iclock/cdata`)
-            </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Only whitelisted Serial Numbers (`SN`) are accepted; offline device bursts deduplicate
-              safely.
-            </p>
-          </div>
-          {canManage ? (
-            <Button size="sm" onClick={() => setDevModalOpen(true)}>
-              <Plus />
-              Register Device
-            </Button>
-          ) : null}
-        </div>
-        <Table>
-          <TableHeader>
-            <TableRow className="bg-muted/40">
-              <TableHead>Device &amp; Serial</TableHead>
-              <TableHead>Branch Location</TableHead>
-              <TableHead>Push Endpoint</TableHead>
-              <TableHead>Heartbeat</TableHead>
-              <TableHead>Status</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {devices.length ? (
-              devices.map((d) => (
-                <TableRow key={d.id}>
-                  <TableCell>
-                    <p className="font-semibold">{d.name}</p>
-                    <p className="font-mono text-xs text-muted-foreground">
-                      SN: {d.serialNumber} · {d.model}
-                    </p>
-                  </TableCell>
-                  <TableCell className="text-xs">
-                    {locations.find((l) => l.id === d.locationId)?.name ?? "—"}
-                  </TableCell>
-                  <TableCell>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void navigator.clipboard?.writeText(d.endpointUrl);
-                        toast.success("ADMS endpoint path copied");
-                      }}
-                      className="inline-flex items-center gap-1 rounded bg-muted px-2 py-1 font-mono text-xs hover:bg-accent"
-                    >
-                      {d.endpointUrl}
-                      <Copy className="h-3 w-3" />
-                    </button>
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {d.lastHeartbeatAt}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={d.status} />
-                  </TableCell>
-                </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
-                  No biometric hardware registered for this tenant. Mobile GPS &amp; Web punch
-                  remain active.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </Card>
-
-      <Card className="overflow-hidden">
-        <div className="flex items-center justify-between border-b p-5">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-warning" />
-            <div>
-              <h3 className="font-display text-base font-bold">
-                Quarantine &amp; Unmapped Punch Queue ({quarantined.length})
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                Holds biometric punches with unknown Enroll IDs or GPS geofence / clock-drift
-                exceptions instead of dropping logs.
-              </p>
-            </div>
-          </div>
-          <Router className="h-4 w-4 text-muted-foreground" />
-        </div>
-        {quarantined.length ? (
-          <div className="divide-y">
-            {quarantined.map((p) => (
-              <div
-                key={p.id}
-                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-warning-soft text-warning">
-                    <Fingerprint className="h-4 w-4" />
-                  </span>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-sm font-semibold">
-                        Enroll #{p.biometricEnrollId}
-                      </span>
-                      <Badge variant="warning">{p.quarantineReason}</Badge>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {p.deviceTimestampIst.slice(0, 16).replace("T", " ")} IST · Source: {p.source}
-                      {p.distanceFromBranchMeters !== undefined
-                        ? ` (${p.distanceFromBranchMeters}m away)`
-                        : ""}
-                    </p>
-                  </div>
-                </div>
-                {canManage ? (
-                  <div className="flex items-center gap-2">
-                    <Select
-                      value={mappingChoice[p.id] ?? employees[0]?.id ?? ""}
-                      onValueChange={(val) =>
-                        setMappingChoice((prev) => ({ ...prev, [p.id]: val }))
-                      }
-                    >
-                      <SelectTrigger className="h-9 w-52">
-                        <SelectValue placeholder="Assign Employee" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {employees.map((emp) => (
-                          <SelectItem key={emp.id} value={emp.id}>
-                            {emp.name} ({emp.code})
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Button size="sm" onClick={() => void resolveQuarantine(p.id)}>
-                      Map &amp; Reprocess
-                    </Button>
-                  </div>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="py-8 text-center text-xs text-muted-foreground">
-            Quarantine queue is empty.
-          </div>
-        )}
-      </Card>
-
-      <Dialog open={devModalOpen} onOpenChange={setDevModalOpen}>
-        <DialogContent className="max-w-md rounded-2xl">
-          <DialogHeader>
-            <DialogTitle>Register Biometric Device (ADMS)</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleRegisterDevice} className="space-y-3.5">
-            <label className="grid gap-1 text-sm font-medium">
-              Device Serial Number (SN)
-              <Input
-                required
-                value={devForm.serialNumber}
-                onChange={(e) => setDevForm({ ...devForm, serialNumber: e.target.value })}
-                placeholder="e.g. ZK-SL-9921"
-              />
-            </label>
-            <label className="grid gap-1 text-sm font-medium">
-              Friendly Name
-              <Input
-                required
-                value={devForm.name}
-                onChange={(e) => setDevForm({ ...devForm, name: e.target.value })}
-                placeholder="e.g. Salt Lake Floor 2"
-              />
-            </label>
-            <label className="grid gap-1 text-sm font-medium">
-              Branch Location
-              <Select
-                value={devForm.locationId || locations[0]?.id || ""}
-                onValueChange={(locationId) => setDevForm({ ...devForm, locationId })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {locations.map((l) => (
-                    <SelectItem key={l.id} value={l.id}>
-                      {l.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </label>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setDevModalOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit">Whitelist Serial</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
-}
-
 export function OvertimeTab() {
-  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } = useSession();
+  const {
+    activeTenantId,
+    snapshot,
+    currentUser,
+    visibleEmployeeIds,
+    hasPermission,
+    invalidateTenant,
+  } = useSession();
   const canApprove = hasPermission("attendance:approve");
-  const overtime = snapshot?.overtime ?? [];
+  const overtime = (snapshot?.overtime ?? []).filter((o) => visibleEmployeeIds.has(o.employeeId));
   const employees = snapshot?.employees ?? [];
   const empById = new Map(employees.map((e) => [e.id, e]));
 

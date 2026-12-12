@@ -72,7 +72,6 @@ export function OnboardEmployeeSheet() {
     uan: "",
     esicNumber: "",
     capEpfAt15k: true,
-    biometricEnrollId: "",
     shiftId: "",
     salaryStructureId: "",
     monthlyCtc: "38000",
@@ -140,7 +139,6 @@ export function OnboardEmployeeSheet() {
         taxRegime: form.taxRegime,
         prevEmployerTaxableIncome: Number(form.prevEmployerTaxableIncome) || 0,
         prevEmployerTdsPaid: Number(form.prevEmployerTdsPaid) || 0,
-        biometricEnrollId: form.biometricEnrollId,
         createLoginAccount: form.createLoginAccount,
         loginRole: form.loginRole,
         loginScope: form.loginScope,
@@ -416,14 +414,6 @@ export function OnboardEmployeeSheet() {
                     maxLength={11}
                     value={form.bankIfsc}
                     onChange={(e) => setForm({ ...form, bankIfsc: e.target.value.toUpperCase() })}
-                  />
-                </label>
-                <label className="grid gap-1 text-xs font-medium">
-                  Biometric Device Enroll ID
-                  <Input
-                    value={form.biometricEnrollId}
-                    onChange={(e) => setForm({ ...form, biometricEnrollId: e.target.value })}
-                    placeholder="Auto-assigned if blank"
                   />
                 </label>
                 <label className="grid gap-1 text-xs font-medium">

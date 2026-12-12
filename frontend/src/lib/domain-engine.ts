@@ -13,6 +13,8 @@ import type {
   RoleKey,
   SalaryComponentDef,
   TaxDeclarationRecord,
+  TenantDatabaseSlice,
+  UserAccount,
 } from "@/types/hrms";
 
 export function formatINR(value: number): string {
@@ -748,4 +750,91 @@ export function userHasEffectivePermission(params: {
   }
 
   return roleHasPermission(params.roles, params.roleKey, params.permission);
+}
+
+/**
+ * Determine which Employee IDs the active user may view/manage based on role and scope.
+ * - PlatformOwner or ALL-scoped Admin/Owner: all employees in the active company
+ * - DEPARTMENT_TREE (DeptManager): own profile + managed dept sub-trees + reporting descendants
+ * - DIRECT_REPORTS: own profile + direct reports
+ * - SELF / Employee: strictly own employeeId
+ */
+export function getVisibleEmployeeIds(params: {
+  snapshot?: TenantDatabaseSlice | null;
+  currentUser: UserAccount | null;
+  effectiveRole: RoleKey;
+  isPlatformOwner: boolean;
+}): Set<string> {
+  const { snapshot, currentUser, effectiveRole, isPlatformOwner } = params;
+  if (!snapshot) return new Set();
+
+  if (isPlatformOwner) {
+    return new Set(snapshot.employees.map((e) => e.id));
+  }
+  if (!currentUser) return new Set();
+
+  const effectiveScope =
+    currentUser.accessMode === "OwnerDelegated"
+      ? currentUser.scope
+      : effectiveRole === "Employee"
+        ? "SELF"
+        : currentUser.scope;
+
+  if (effectiveScope === "ALL") {
+    return new Set(snapshot.employees.map((e) => e.id));
+  }
+
+  const allowed = new Set<string>();
+  const myEmpId = currentUser.employeeId;
+  if (myEmpId) allowed.add(myEmpId);
+
+  if (effectiveScope === "SELF") {
+    return allowed;
+  }
+
+  if (effectiveScope === "DIRECT_REPORTS") {
+    if (myEmpId) {
+      for (const e of snapshot.employees) {
+        if (e.reportsToId === myEmpId) allowed.add(e.id);
+      }
+    }
+    return allowed;
+  }
+
+  // DEPARTMENT_TREE: traverse managed departments + recursive reporting chain
+  const managedDepts = new Set<string>();
+  for (const d of snapshot.departments) {
+    if ((myEmpId && d.headEmployeeId === myEmpId) || d.approverUserIds.includes(currentUser.id)) {
+      managedDepts.add(d.id);
+    }
+  }
+  let expandedDept = true;
+  while (expandedDept) {
+    expandedDept = false;
+    for (const d of snapshot.departments) {
+      if (d.parentId && managedDepts.has(d.parentId) && !managedDepts.has(d.id)) {
+        managedDepts.add(d.id);
+        expandedDept = true;
+      }
+    }
+  }
+
+  for (const e of snapshot.employees) {
+    if (managedDepts.has(e.departmentId)) {
+      allowed.add(e.id);
+    }
+  }
+
+  let expandedStaff = true;
+  while (expandedStaff) {
+    expandedStaff = false;
+    for (const e of snapshot.employees) {
+      if (e.reportsToId && allowed.has(e.reportsToId) && !allowed.has(e.id)) {
+        allowed.add(e.id);
+        expandedStaff = true;
+      }
+    }
+  }
+
+  return allowed;
 }

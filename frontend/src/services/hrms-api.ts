@@ -20,7 +20,6 @@ import {
 import type {
   AttendanceDailyRecord,
   AuditLogEntry,
-  BiometricDevice,
   DataScope,
   DepartmentNode,
   EmployeeRecord,
@@ -144,7 +143,6 @@ export interface OnboardEmployeeInput {
   taxRegime: EmployeeRecord["taxRegime"];
   prevEmployerTaxableIncome: number;
   prevEmployerTdsPaid: number;
-  biometricEnrollId: string;
   // Unified Auto-Account Provisioning (Zero Frappe split!)
   createLoginAccount: boolean;
   loginRole: RoleKey;
@@ -721,7 +719,6 @@ export const hrmsApi = {
       prevEmployerTdsPaid: input.prevEmployerTdsPaid,
       kycStatus: input.pan && input.bankAccount ? "Pending" : "Review",
       kycDocuments: [],
-      biometricEnrollId: input.biometricEnrollId || String(1000 + nextNum),
     };
     slice.employees.unshift(employee);
 
@@ -867,7 +864,7 @@ export const hrmsApi = {
     saveDatabase(db);
   },
 
-  // ---------- ATTENDANCE, SHIFTS & BIOMETRIC ----------
+  // ---------- ATTENDANCE, SHIFTS & OVERTIME ----------
 
   async saveShift(
     tenantId: string,
@@ -953,8 +950,6 @@ export const hrmsApi = {
       slice.rawPunches.unshift({
         id: `${tenantId}-rp-${Date.now()}`,
         tenantId,
-        deviceId: null,
-        biometricEnrollId: emp.biometricEnrollId,
         employeeId: emp.id,
         logType: existing?.firstIn ? "OUT" : "IN",
         deviceTimestampIst: `${today}T${nowHm}:00+05:30`,
@@ -971,14 +966,14 @@ export const hrmsApi = {
         slice,
         actor,
         "Attendance",
-        "QUARANTINE_PUNCH",
+        "GPS_GEOFENCE_BLOCK",
         `${emp.name} (${quarantineReason})`,
       );
       saveDatabase(db);
       throw new Error(
         quarantineReason === "MockGpsSuspected"
-          ? "Mock GPS / Location Spoofing detected. Punch held in Quarantine Queue for HR review."
-          : `Outside branch geofence (${distanceMeters}m > ${branch?.geofenceRadiusMeters}m limit). Punch sent to Quarantine Queue.`,
+          ? "Mock GPS / Location Spoofing detected. Check-in rejected."
+          : `Outside branch geofence (${distanceMeters}m > ${branch?.geofenceRadiusMeters}m limit). Check-in rejected.`,
       );
     }
 
@@ -1019,8 +1014,6 @@ export const hrmsApi = {
     slice.rawPunches.unshift({
       id: `${tenantId}-rp-${Date.now()}`,
       tenantId,
-      deviceId: null,
-      biometricEnrollId: emp.biometricEnrollId,
       employeeId: emp.id,
       logType: existing?.lastOut ? "OUT" : "IN",
       deviceTimestampIst: `${today}T${nowHm}:00+05:30`,
@@ -1042,85 +1035,159 @@ export const hrmsApi = {
     return { record, distanceMeters };
   },
 
-  async mapQuarantinedPunch(
+  async markEmployeeAttendanceStatus(
     tenantId: string,
-    actor: UserAccount,
-    rawPunchId: string,
-    employeeId: string,
-  ): Promise<void> {
+    actor: ApiActor,
+    input: {
+      employeeId: string;
+      attendanceDate: string; // YYYY-MM-DD
+      status: "Present" | "HalfDay" | "Absent" | "Clear";
+      note?: string;
+    },
+  ): Promise<AttendanceDailyRecord | null> {
     const { db, slice } = requireTenant(tenantId);
-    const punch = slice.rawPunches.find((p) => p.id === rawPunchId);
-    const emp = slice.employees.find((e) => e.id === employeeId);
-    if (!punch || !emp) throw new Error("Punch or Employee not found.");
+    const lockedLabel = isDateLockedByPayroll(slice, input.attendanceDate);
+    if (lockedLabel) {
+      throw new Error(`Cannot mark attendance: ${lockedLabel} payroll run is locked.`);
+    }
+    const emp = slice.employees.find((e) => e.id === input.employeeId);
+    if (!emp) throw new Error("Employee not found.");
 
-    punch.employeeId = emp.id;
-    punch.quarantineReason = null;
-    emp.biometricEnrollId = punch.biometricEnrollId;
-
-    const dateStr = punch.deviceTimestampIst.slice(0, 10);
-    const hm = punch.deviceTimestampIst.slice(11, 16);
-    const att = slice.attendance.find(
-      (a) => a.employeeId === emp.id && a.attendanceDate === dateStr,
+    const existingIdx = slice.attendance.findIndex(
+      (a) => a.employeeId === emp.id && a.attendanceDate === input.attendanceDate,
     );
-    if (!att) {
-      slice.attendance.unshift({
-        id: `${tenantId}-att-${Date.now()}`,
+    const before = existingIdx >= 0 ? { status: slice.attendance[existingIdx]!.status } : null;
+
+    if (input.status === "Clear") {
+      if (existingIdx >= 0) {
+        slice.attendance.splice(existingIdx, 1);
+      }
+      appendAudit(
+        slice,
+        actor,
+        "Attendance",
+        "CLEAR_ATTENDANCE_CELL",
+        `${emp.name} (${input.attendanceDate})`,
+        before,
+        null,
+      );
+      saveDatabase(db);
+      return null;
+    }
+
+    const shift = slice.shifts.find((s) => s.id === emp.shiftId);
+    const firstIn = input.status === "Absent" ? null : (shift?.startTime ?? "09:30");
+    const lastOut =
+      input.status === "Present"
+        ? (shift?.endTime ?? "18:30")
+        : input.status === "HalfDay"
+          ? "13:30"
+          : null;
+    const workedMinutes = input.status === "Present" ? 510 : input.status === "HalfDay" ? 240 : 0;
+
+    let saved: AttendanceDailyRecord;
+    if (existingIdx >= 0) {
+      const target = slice.attendance[existingIdx]!;
+      target.status = input.status;
+      target.firstIn = target.firstIn ?? firstIn;
+      target.lastOut = input.status === "Absent" ? null : (target.lastOut ?? lastOut);
+      target.workedMinutes = workedMinutes;
+      target.source = "Manual";
+      target.note = input.note ?? `Marked ${input.status} by ${actor.fullName}`;
+      saved = target;
+    } else {
+      saved = {
+        id: `${tenantId}-att-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         tenantId,
         employeeId: emp.id,
-        attendanceDate: dateStr,
+        attendanceDate: input.attendanceDate,
         shiftId: emp.shiftId,
-        firstIn: hm,
-        lastOut: null,
-        workedMinutes: 300,
+        firstIn,
+        lastOut,
+        workedMinutes,
         overtimeMinutes: 0,
-        isLate: hm > "09:45",
+        isLate: false,
         lateByMinutes: 0,
         isEarlyExit: false,
-        status: "Present",
-        source: "Biometric",
-        note: `Mapped from Quarantine Enroll ID ${punch.biometricEnrollId}`,
-      });
+        status: input.status,
+        source: "Manual",
+        note: input.note ?? `Marked ${input.status} by ${actor.fullName}`,
+      };
+      slice.attendance.unshift(saved);
     }
+
     appendAudit(
       slice,
       actor,
       "Attendance",
-      "MAP_QUARANTINE_PUNCH",
-      `Enroll #${punch.biometricEnrollId} -> ${emp.name}`,
+      "MARK_ATTENDANCE_STATUS",
+      `${emp.name} (${input.attendanceDate}) -> ${input.status}`,
+      before,
+      { status: input.status },
     );
     saveDatabase(db);
+    return saved;
   },
 
-  async registerBiometricDevice(
+  async bulkMarkAttendance(
     tenantId: string,
-    actor: UserAccount,
-    device: Omit<
-      BiometricDevice,
-      "id" | "tenantId" | "endpointUrl" | "lastHeartbeatAt" | "bufferedCount"
-    >,
-  ): Promise<BiometricDevice> {
+    actor: ApiActor,
+    input: {
+      attendanceDate: string;
+      employeeIds: string[];
+      status: "Present" | "HalfDay" | "Absent";
+    },
+  ): Promise<number> {
     const { db, slice } = requireTenant(tenantId);
-    if (slice.biometricDevices.some((d) => d.serialNumber === device.serialNumber)) {
-      throw new Error(`Device SN '${device.serialNumber}' is already registered.`);
+    const lockedLabel = isDateLockedByPayroll(slice, input.attendanceDate);
+    if (lockedLabel) {
+      throw new Error(`Cannot mark attendance: ${lockedLabel} payroll run is locked.`);
     }
-    const created: BiometricDevice = {
-      ...device,
-      id: `${tenantId}-dev-${Date.now()}`,
-      tenantId,
-      endpointUrl: `/iclock/cdata?SN=${encodeURIComponent(device.serialNumber)}`,
-      lastHeartbeatAt: "Awaiting handshake",
-      bufferedCount: 0,
-    };
-    slice.biometricDevices.push(created);
-    appendAudit(
-      slice,
-      actor,
-      "Attendance",
-      "REGISTER_BIOMETRIC_DEVICE",
-      `${created.serialNumber} (${created.name})`,
-    );
-    saveDatabase(db);
-    return created;
+    let updatedCount = 0;
+    for (const empId of input.employeeIds) {
+      const emp = slice.employees.find((e) => e.id === empId);
+      if (!emp) continue;
+      const existing = slice.attendance.find(
+        (a) => a.employeeId === empId && a.attendanceDate === input.attendanceDate,
+      );
+      if (!existing) {
+        const shift = slice.shifts.find((s) => s.id === emp.shiftId);
+        slice.attendance.unshift({
+          id: `${tenantId}-att-${Date.now()}-${updatedCount}`,
+          tenantId,
+          employeeId: empId,
+          attendanceDate: input.attendanceDate,
+          shiftId: emp.shiftId,
+          firstIn: input.status === "Absent" ? null : (shift?.startTime ?? "09:30"),
+          lastOut:
+            input.status === "Present"
+              ? (shift?.endTime ?? "18:30")
+              : input.status === "HalfDay"
+                ? "13:30"
+                : null,
+          workedMinutes: input.status === "Present" ? 510 : input.status === "HalfDay" ? 240 : 0,
+          overtimeMinutes: 0,
+          isLate: false,
+          lateByMinutes: 0,
+          isEarlyExit: false,
+          status: input.status,
+          source: "Manual",
+          note: `Bulk marked ${input.status} by ${actor.fullName}`,
+        });
+        updatedCount += 1;
+      }
+    }
+    if (updatedCount > 0) {
+      appendAudit(
+        slice,
+        actor,
+        "Attendance",
+        "BULK_MARK_ATTENDANCE",
+        `${updatedCount} staff marked ${input.status} for ${input.attendanceDate}`,
+      );
+      saveDatabase(db);
+    }
+    return updatedCount;
   },
 
   async resolveOvertime(

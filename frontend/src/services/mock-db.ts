@@ -23,7 +23,6 @@ export const ALL_PERMISSIONS: PermissionKey[] = [
   "org:manage",
   "attendance:view",
   "attendance:approve",
-  "attendance:devices",
   "leaves:apply",
   "leaves:approve",
   "leaves:policy",
@@ -59,7 +58,6 @@ export function defaultRolesForTenant(tenantId: string): RoleDefinition[] {
         "org:manage",
         "attendance:view",
         "attendance:approve",
-        "attendance:devices",
         "leaves:apply",
         "leaves:approve",
         "leaves:policy",
@@ -505,7 +503,6 @@ export function buildNewCompanySlice(params: {
     ],
     employees: [],
     shifts,
-    biometricDevices: [],
     rawPunches: [],
     attendance: [],
     overtime: [],
@@ -771,7 +768,6 @@ function buildTenantOne(): TenantDatabaseSlice {
           status: "Verified",
         },
       ],
-      biometricEnrollId: "1001",
     },
     {
       id: `${tid}-emp-2`,
@@ -805,7 +801,6 @@ function buildTenantOne(): TenantDatabaseSlice {
       prevEmployerTdsPaid: 0,
       kycStatus: "Verified",
       kycDocuments: [],
-      biometricEnrollId: "1002",
     },
     {
       id: `${tid}-emp-3`,
@@ -839,7 +834,6 @@ function buildTenantOne(): TenantDatabaseSlice {
       prevEmployerTdsPaid: 0,
       kycStatus: "Pending",
       kycDocuments: [],
-      biometricEnrollId: "1003",
     },
     {
       id: `${tid}-emp-4`,
@@ -873,7 +867,6 @@ function buildTenantOne(): TenantDatabaseSlice {
       prevEmployerTdsPaid: 0,
       kycStatus: "Verified",
       kycDocuments: [],
-      biometricEnrollId: "1004",
     },
     {
       id: `${tid}-emp-5`,
@@ -907,7 +900,6 @@ function buildTenantOne(): TenantDatabaseSlice {
       prevEmployerTdsPaid: 0,
       kycStatus: "Verified",
       kycDocuments: [],
-      biometricEnrollId: "1005",
     },
     {
       id: `${tid}-emp-6`,
@@ -941,7 +933,6 @@ function buildTenantOne(): TenantDatabaseSlice {
       prevEmployerTdsPaid: 0,
       kycStatus: "Review",
       kycDocuments: [],
-      biometricEnrollId: "1006",
     },
     {
       id: `${tid}-emp-7`,
@@ -975,7 +966,6 @@ function buildTenantOne(): TenantDatabaseSlice {
       prevEmployerTdsPaid: 0,
       kycStatus: "Verified",
       kycDocuments: [],
-      biometricEnrollId: "1007",
     },
     {
       id: `${tid}-emp-8`,
@@ -1009,7 +999,6 @@ function buildTenantOne(): TenantDatabaseSlice {
       prevEmployerTdsPaid: 14500,
       kycStatus: "Verified",
       kycDocuments: [],
-      biometricEnrollId: "1008",
     },
   ];
 
@@ -1167,128 +1156,77 @@ function buildTenantOne(): TenantDatabaseSlice {
     },
   ];
 
-  // Biometric Devices + Quarantined punches
-  slice.biometricDevices = [
-    {
-      id: `${tid}-dev-1`,
-      tenantId: tid,
-      serialNumber: "ZK-KOL-8821",
-      name: "Salt Lake Gate Terminal",
-      model: "ZKTeco SpeedFace V5L",
-      locationId: locHqId,
-      endpointUrl: "/iclock/cdata?SN=ZK-KOL-8821",
-      status: "Connected",
-      lastHeartbeatAt: "1 min ago",
-      bufferedCount: 0,
-    },
-    {
-      id: `${tid}-dev-2`,
-      tenantId: tid,
-      serialNumber: "ESSL-HWH-104",
-      name: "Howrah Plant Shop Floor",
-      model: "eSSL X990 ADMS",
-      locationId: locPlantId,
-      endpointUrl: "/iclock/cdata?SN=ESSL-HWH-104",
-      status: "Connected",
-      lastHeartbeatAt: "3 min ago",
-      bufferedCount: 0,
-    },
-    {
-      id: `${tid}-dev-3`,
-      tenantId: tid,
-      serialNumber: "ZK-HWH-092",
-      name: "Howrah Warehouse Gate",
-      model: "ZKTeco K40",
-      locationId: locPlantId,
-      endpointUrl: "/iclock/cdata?SN=ZK-HWH-092",
-      status: "Offline",
-      lastHeartbeatAt: "2d 4h ago (buffer pending)",
-      bufferedCount: 48,
-    },
-  ];
-
+  // Verified Web & MobileGPS Punches (no biometric hardware dependency)
   slice.rawPunches = [
     {
       id: `${tid}-rp-1`,
       tenantId: tid,
-      deviceId: `${tid}-dev-1`,
-      biometricEnrollId: "1001",
       employeeId: employees[0]!.id,
       logType: "IN",
       deviceTimestampIst: "2026-12-11T09:22:10+05:30",
       serverReceivedAt: "2026-12-11T03:52:12Z",
       clockDriftSeconds: 2,
-      source: "Biometric",
+      source: "Web",
       quarantineReason: null,
-    },
-    {
-      id: `${tid}-rp-2`,
-      tenantId: tid,
-      deviceId: `${tid}-dev-1`,
-      biometricEnrollId: "1001",
-      employeeId: employees[0]!.id,
-      logType: "IN",
-      deviceTimestampIst: "2026-12-11T09:22:45+05:30",
-      serverReceivedAt: "2026-12-11T03:52:47Z",
-      clockDriftSeconds: 2,
-      source: "Biometric",
-      quarantineReason: null,
-      skippedDuplicate: true,
     },
     {
       id: `${tid}-rp-3`,
       tenantId: tid,
-      deviceId: `${tid}-dev-2`,
-      biometricEnrollId: "1006",
       employeeId: employees[5]!.id,
       logType: "IN",
       deviceTimestampIst: "2026-12-10T21:54:00+05:30",
       serverReceivedAt: "2026-12-10T16:24:01Z",
       clockDriftSeconds: 1,
-      source: "Biometric",
+      source: "MobileGPS",
       quarantineReason: null,
     },
     {
       id: `${tid}-rp-4`,
       tenantId: tid,
-      deviceId: `${tid}-dev-2`,
-      biometricEnrollId: "1006",
       employeeId: employees[5]!.id,
       logType: "OUT",
       deviceTimestampIst: "2026-12-11T07:32:00+05:30",
       serverReceivedAt: "2026-12-11T02:02:02Z",
       clockDriftSeconds: 2,
-      source: "Biometric",
+      source: "MobileGPS",
       quarantineReason: null,
     },
-    // Quarantined orphan punches waiting for HR mapping!
-    {
-      id: `${tid}-rp-q1`,
-      tenantId: tid,
-      deviceId: `${tid}-dev-2`,
-      biometricEnrollId: "1099",
-      employeeId: null,
-      logType: "IN",
-      deviceTimestampIst: "2026-12-11T09:14:00+05:30",
-      serverReceivedAt: "2026-12-11T03:44:01Z",
-      clockDriftSeconds: 1,
-      source: "Biometric",
-      quarantineReason: "UnmappedEnrollId",
-    },
-    {
-      id: `${tid}-rp-q2`,
-      tenantId: tid,
-      deviceId: `${tid}-dev-1`,
-      biometricEnrollId: "1010",
-      employeeId: null,
-      logType: "IN",
-      deviceTimestampIst: "2026-12-11T09:38:00+05:30",
-      serverReceivedAt: "2026-12-11T04:08:03Z",
-      clockDriftSeconds: 3,
-      source: "Biometric",
-      quarantineReason: "UnmappedEnrollId",
-    },
   ];
+
+  // Historical Dec 1-9 attendance so Monthly Register (1..31) renders live month-to-date grid
+  const earlyDates = [
+    "2026-12-01",
+    "2026-12-02",
+    "2026-12-03",
+    "2026-12-04",
+    "2026-12-05",
+    "2026-12-07",
+    "2026-12-08",
+    "2026-12-09",
+  ];
+  const seededDecHistory = earlyDates.flatMap((dStr, dIdx) =>
+    employees.map((emp, eIdx) => {
+      const isHalf = (dIdx === 3 && eIdx === 2) || (dIdx === 6 && eIdx === 4);
+      const isAbs = dIdx === 4 && eIdx === 7;
+      return {
+        id: `${tid}-att-hist-${dStr}-${eIdx}`,
+        tenantId: tid,
+        employeeId: emp.id,
+        attendanceDate: dStr,
+        shiftId: emp.shiftId,
+        firstIn: isAbs ? null : "09:26",
+        lastOut: isAbs ? null : isHalf ? "13:45" : "18:35",
+        workedMinutes: isAbs ? 0 : isHalf ? 259 : 549,
+        overtimeMinutes: 0,
+        isLate: false,
+        lateByMinutes: 0,
+        isEarlyExit: false,
+        status: (isAbs ? "Absent" : isHalf ? "HalfDay" : "Present") as
+          "Present" | "HalfDay" | "Absent",
+        source: "Manual" as const,
+      };
+    }),
+  );
 
   slice.attendance = [
     {
@@ -1305,7 +1243,7 @@ function buildTenantOne(): TenantDatabaseSlice {
       lateByMinutes: 0,
       isEarlyExit: false,
       status: "Present",
-      source: "Biometric",
+      source: "Web",
     },
     {
       id: `${tid}-att-2`,
@@ -1370,7 +1308,7 @@ function buildTenantOne(): TenantDatabaseSlice {
       lateByMinutes: 0,
       isEarlyExit: false,
       status: "Present",
-      source: "Biometric",
+      source: "MobileGPS",
     },
     {
       id: `${tid}-att-6`,
@@ -1386,7 +1324,7 @@ function buildTenantOne(): TenantDatabaseSlice {
       lateByMinutes: 0,
       isEarlyExit: false,
       status: "Present",
-      source: "Biometric",
+      source: "MobileGPS",
       note: "Overnight shift attributed to start date 10 Dec",
     },
     {
@@ -1421,6 +1359,7 @@ function buildTenantOne(): TenantDatabaseSlice {
       status: "Present",
       source: "MobileGPS",
     },
+    ...seededDecHistory,
   ];
 
   slice.overtime = [
@@ -1848,7 +1787,6 @@ function buildTenantTwo(): TenantDatabaseSlice {
       prevEmployerTdsPaid: 0,
       kycStatus: "Verified",
       kycDocuments: [],
-      biometricEnrollId: "501",
     },
     {
       id: `${tid}-emp-2`,
@@ -1882,7 +1820,6 @@ function buildTenantTwo(): TenantDatabaseSlice {
       prevEmployerTdsPaid: 0,
       kycStatus: "Verified",
       kycDocuments: [],
-      biometricEnrollId: "502",
     },
   ];
 

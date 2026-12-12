@@ -9,7 +9,7 @@ import {
   Check,
   CheckCircle2,
   Clock3,
-  Fingerprint,
+  MapPin,
   Palmtree,
   Play,
   ShieldAlert,
@@ -37,7 +37,8 @@ function Overview() {
     activeTenantId,
     snapshot,
     currentUser,
-    effectiveRole,
+    visibleEmployeeIds,
+    isPlatformOwner,
     hasPermission,
     setAddEmployeeOpen,
     setApplyLeaveOpen,
@@ -45,18 +46,28 @@ function Overview() {
     invalidateTenant,
   } = useSession();
 
-  const employees = snapshot?.employees ?? [];
-  const attendance = snapshot?.attendance ?? [];
-  const leaveApps = snapshot?.leaveApplications ?? [];
-  const overtime = snapshot?.overtime ?? [];
-  const rawPunches = snapshot?.rawPunches ?? [];
+  const allEmployees = snapshot?.employees ?? [];
+  const employees = allEmployees.filter((e) => visibleEmployeeIds.has(e.id));
+  const attendance = (snapshot?.attendance ?? []).filter((a) =>
+    visibleEmployeeIds.has(a.employeeId),
+  );
+  const leaveApps = (snapshot?.leaveApplications ?? []).filter((l) =>
+    visibleEmployeeIds.has(l.employeeId),
+  );
+  const overtime = (snapshot?.overtime ?? []).filter((o) => visibleEmployeeIds.has(o.employeeId));
   const payrollRuns = snapshot?.payrollRuns ?? [];
 
-  const empMap = new Map(employees.map((e) => [e.id, e]));
+  const empMap = new Map(allEmployees.map((e) => [e.id, e]));
   const ltMap = new Map((snapshot?.leaveTypes ?? []).map((l) => [l.id, l]));
 
-  const isEmployeeSelf = effectiveRole === "Employee";
-  const selfEmpId = currentUser?.employeeId ?? employees[0]?.id ?? "";
+  const canRunPayroll = hasPermission("payroll:run");
+  const canViewTeamDir = hasPermission("employees:view");
+  const canApproveLeaves = hasPermission("leaves:approve");
+  const canApproveOt = hasPermission("attendance:approve");
+
+  const isEmployeeSelf =
+    !isPlatformOwner && !canViewTeamDir && !canApproveLeaves && !canApproveOt && !canRunPayroll;
+  const selfEmpId = currentUser?.employeeId ?? allEmployees[0]?.id ?? "";
   const selfEmp = empMap.get(selfEmpId);
 
   const activeEmployees = employees.filter(
@@ -67,33 +78,35 @@ function Overview() {
   const attendanceRate =
     activeEmployees > 0 ? Math.round((presentToday / activeEmployees) * 100) : 0;
 
-  const pendingLeaves = leaveApps.filter((l) => l.status === "Pending");
-  const pendingOt = overtime.filter((o) => o.status === "Pending");
-  const quarantinedPunches = rawPunches.filter((p) => Boolean(p.quarantineReason));
+  const pendingLeaves = canApproveLeaves ? leaveApps.filter((l) => l.status === "Pending") : [];
+  const pendingOt = canApproveOt ? overtime.filter((o) => o.status === "Pending") : [];
 
   const currentRun = payrollRuns[payrollRuns.length - 1];
   const currentPayrollNet = (currentRun?.payslips ?? [])
     .filter((p) => !p.withheld)
     .reduce((sum, p) => sum + p.netPay, 0);
-  const belowFiftyCount = (currentRun?.payslips ?? []).filter(
-    (p) => p.belowFiftyPercentRule,
-  ).length;
-  const pendingKycCount = employees.filter((e) => e.kycStatus !== "Verified").length;
+  const belowFiftyCount = canRunPayroll
+    ? (currentRun?.payslips ?? []).filter((p) => p.belowFiftyPercentRule).length
+    : 0;
+  const pendingKycCount = hasPermission("employees:edit")
+    ? employees.filter((e) => e.kycStatus !== "Verified").length
+    : 0;
 
-  const cfExpiringEmployees = employees.filter((emp) => {
-    if (!snapshot) return false;
-    return getLeaveBalancesForEmployee(
-      emp.id,
-      snapshot.leaveTypes,
-      snapshot.leaveAllocations,
-      snapshot.leaveLedger,
-    ).some((b) => b.cfAvailable > 0);
-  }).length;
+  const cfExpiringEmployees = canApproveLeaves
+    ? employees.filter((emp) => {
+        if (!snapshot) return false;
+        return getLeaveBalancesForEmployee(
+          emp.id,
+          snapshot.leaveTypes,
+          snapshot.leaveAllocations,
+          snapshot.leaveLedger,
+        ).some((b) => b.cfAvailable > 0);
+      }).length
+    : 0;
 
   const checklistScore = Math.max(
     0,
     100 -
-      (quarantinedPunches.length > 0 ? 10 : 0) -
       (belowFiftyCount > 0 ? 10 : 0) -
       (pendingLeaves.length > 0 ? 5 : 0) -
       (pendingKycCount > 0 ? 5 : 0),
@@ -156,9 +169,9 @@ function Overview() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard
             label="Today's Attendance"
-            value={myToday?.firstIn ? `In ${myToday.firstIn}` : "Not Punched"}
-            detail={myToday?.status ?? "Use Quick Punch above"}
-            icon={<Fingerprint className="h-5 w-5" />}
+            value={myToday?.firstIn ? `In ${myToday.firstIn}` : (myToday?.status ?? "Not Punched")}
+            detail={myToday?.status ?? "Use GPS Punch above"}
+            icon={<MapPin className="h-5 w-5" />}
           />
           <MetricCard
             label="Earned Leave Balance"
@@ -211,17 +224,6 @@ function Overview() {
 
   // Admin / HR / Payroll / Manager Relational Overview
   const liveAlerts = [
-    ...(quarantinedPunches.length > 0
-      ? [
-          {
-            icon: Fingerprint,
-            title: `${quarantinedPunches.length} quarantined biometric / GPS punches`,
-            description: "Requires Enroll ID mapping or geofence review",
-            to: "/attendance" as const,
-            tone: "bg-warning-soft text-warning",
-          },
-        ]
-      : []),
     ...(cfExpiringEmployees > 0
       ? [
           {
@@ -285,9 +287,17 @@ function Overview() {
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
-          label="Active Employees"
+          label={
+            canViewTeamDir && visibleEmployeeIds.size < allEmployees.length
+              ? "Team Headcount"
+              : "Active Employees"
+          }
           value={String(activeEmployees)}
-          detail={`of ${snapshot?.company.seatLimit ?? 500} workspace seats`}
+          detail={
+            canViewTeamDir && visibleEmployeeIds.size < allEmployees.length
+              ? "Scoped to your reporting team"
+              : `of ${snapshot?.company.seatLimit ?? 500} workspace seats`
+          }
           icon={<UsersRound className="h-5 w-5" />}
         />
         <MetricCard
@@ -302,12 +312,21 @@ function Overview() {
           detail={`${pendingLeaves.length} leaves · ${pendingOt.length} overtime`}
           icon={<Clock3 className="h-5 w-5" />}
         />
-        <MetricCard
-          label={`${currentRun?.label ?? "Monthly"} Net Payroll`}
-          value={formatINR(currentPayrollNet)}
-          detail={`${currentRun?.payslips.length ?? 0} slips · ${currentRun?.status ?? "Draft"}`}
-          icon={<BadgeIndianRupee className="h-5 w-5" />}
-        />
+        {canRunPayroll ? (
+          <MetricCard
+            label={`${currentRun?.label ?? "Monthly"} Net Payroll`}
+            value={formatINR(currentPayrollNet)}
+            detail={`${currentRun?.payslips.length ?? 0} slips · ${currentRun?.status ?? "Draft"}`}
+            icon={<BadgeIndianRupee className="h-5 w-5" />}
+          />
+        ) : (
+          <MetricCard
+            label="On Leave Today"
+            value={String(todayAttendance.filter((a) => a.status === "OnLeave").length)}
+            detail={`${employees.filter((e) => e.status === "Notice").length} serving notice`}
+            icon={<Palmtree className="h-5 w-5" />}
+          />
+        )}
       </div>
 
       <Card className="mt-5 flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">

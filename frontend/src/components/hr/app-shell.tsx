@@ -9,9 +9,9 @@ import {
   ChevronRight,
   Clock3,
   Crown,
-  Fingerprint,
   LayoutDashboard,
   LogOut,
+  MapPin,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -45,7 +45,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { useSession } from "@/context/session-context";
 import { hrmsApi } from "@/services/hrms-api";
 import { cn } from "@/lib/utils";
-import type { PermissionKey, RoleKey } from "@/types/hrms";
+import type { PermissionKey } from "@/types/hrms";
 
 const navItems: Array<{
   title: string;
@@ -98,14 +98,6 @@ const pageTitles: Record<string, string> = {
   "/settings": "Access & Settings",
 };
 
-const ROLE_OPTIONS: RoleKey[] = [
-  "TenantOwner",
-  "HRAdmin",
-  "PayrollAdmin",
-  "DeptManager",
-  "Employee",
-];
-
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const navigate = useNavigate();
@@ -116,12 +108,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     snapshot,
     currentUser,
     effectiveRole,
-    viewRoleOverride,
+    visibleEmployeeIds,
     hasPermission,
     setDirectorySearch,
     setCreateCompanyOpen,
     switchTenant,
-    setViewRoleOverride,
     logout,
     invalidateTenant,
     resetDemoWorkspace,
@@ -161,25 +152,33 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const searchResults = query.trim()
     ? employees
-        .filter((emp) =>
-          `${emp.name} ${emp.code} ${emp.designation} ${emp.email}`
-            .toLowerCase()
-            .includes(query.toLowerCase()),
+        .filter(
+          (emp) =>
+            visibleEmployeeIds.has(emp.id) &&
+            `${emp.name} ${emp.code} ${emp.designation} ${emp.email}`
+              .toLowerCase()
+              .includes(query.toLowerCase()),
         )
         .slice(0, 6)
     : [];
 
-  // Live notification items from active tenant
-  const pendingLeaves =
-    snapshot?.leaveApplications.filter((l) => l.status === "Pending").length ?? 0;
-  const quarantinedCount =
-    snapshot?.rawPunches.filter((p) => Boolean(p.quarantineReason)).length ?? 0;
-  const pendingOt = snapshot?.overtime.filter((o) => o.status === "Pending").length ?? 0;
-  const fiftyPercentExceptions =
-    snapshot?.payrollRuns[snapshot.payrollRuns.length - 1]?.payslips.filter(
-      (p) => p.belowFiftyPercentRule,
-    ).length ?? 0;
-  const totalNotifications = pendingLeaves + quarantinedCount + pendingOt + fiftyPercentExceptions;
+  // Live notification items strictly scoped to user's permissions & team visibility
+  const pendingLeaves = hasPermission("leaves:approve")
+    ? (snapshot?.leaveApplications.filter(
+        (l) => l.status === "Pending" && visibleEmployeeIds.has(l.employeeId),
+      ).length ?? 0)
+    : 0;
+  const pendingOt = hasPermission("attendance:approve")
+    ? (snapshot?.overtime.filter(
+        (o) => o.status === "Pending" && visibleEmployeeIds.has(o.employeeId),
+      ).length ?? 0)
+    : 0;
+  const fiftyPercentExceptions = hasPermission("payroll:run")
+    ? (snapshot?.payrollRuns[snapshot.payrollRuns.length - 1]?.payslips.filter(
+        (p) => p.belowFiftyPercentRule,
+      ).length ?? 0)
+    : 0;
+  const totalNotifications = pendingLeaves + pendingOt + fiftyPercentExceptions;
 
   async function handleQuickPunch() {
     if (!snapshot || !currentUser || !activeEmpId) return;
@@ -471,54 +470,38 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
 
           <div className="ml-auto flex items-center gap-2 md:ml-0">
-            {/* Role Preview Switcher for Tenant Owners / Admins */}
-            {currentUser?.role === "TenantOwner" ? (
-              <div
-                className="hidden rounded-lg border bg-card p-0.5 xl:flex"
-                aria-label="View mode"
-              >
-                {(["Admin", "Employee"] as const).map((mode) => {
-                  const isEmp = effectiveRole === "Employee";
-                  const active = (mode === "Employee" && isEmp) || (mode === "Admin" && !isEmp);
-                  return (
-                    <button
-                      key={mode}
-                      onClick={() => setViewRoleOverride(mode === "Employee" ? "Employee" : null)}
-                      className={cn(
-                        "rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors",
-                        active && "bg-secondary font-semibold text-secondary-foreground",
-                      )}
-                    >
-                      {mode}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <Badge variant="secondary" className="hidden xl:inline-flex">
-                {effectiveRole}
-              </Badge>
-            )}
+            <Badge variant="secondary" className="hidden xl:inline-flex">
+              {isPlatformOwner
+                ? "PlatformOwner"
+                : currentUser?.accessMode === "OwnerDelegated"
+                  ? "Owner Partial-Access"
+                  : effectiveRole}
+            </Badge>
 
-            <Button
-              variant={punchedIn ? "outline" : "default"}
-              size="sm"
-              onClick={() => void handleQuickPunch()}
-              className={cn(
-                "h-9",
-                punchedIn && "border-success/30 bg-success-soft text-success hover:bg-success-soft",
-              )}
-            >
-              <Fingerprint className={cn(punchedIn && "text-success")} />
-              <span className="hidden sm:inline">{punchedIn ? "Punch out" : "Quick punch in"}</span>
-            </Button>
+            {currentUser?.employeeId && !isPlatformOwner ? (
+              <Button
+                variant={punchedIn ? "outline" : "default"}
+                size="sm"
+                onClick={() => void handleQuickPunch()}
+                className={cn(
+                  "h-9",
+                  punchedIn &&
+                    "border-success/30 bg-success-soft text-success hover:bg-success-soft",
+                )}
+              >
+                <MapPin className={cn(punchedIn && "text-success")} />
+                <span className="hidden sm:inline">
+                  {punchedIn ? "GPS Punch out" : "GPS Punch in"}
+                </span>
+              </Button>
+            ) : null}
 
             <Popover>
               <PopoverTrigger asChild>
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="relative hidden sm:flex"
+                  className="relative flex"
                   aria-label="Notifications"
                 >
                   <Bell />
@@ -540,15 +523,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                       className="flex items-center justify-between rounded-lg border p-2.5 hover:bg-muted"
                     >
                       <span>{pendingLeaves} pending leave approvals</span>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </Link>
-                  ) : null}
-                  {quarantinedCount > 0 ? (
-                    <Link
-                      to="/attendance"
-                      className="flex items-center justify-between rounded-lg border p-2.5 hover:bg-muted"
-                    >
-                      <span>{quarantinedCount} quarantined biometric punches</span>
                       <ChevronRight className="h-3.5 w-3.5" />
                     </Link>
                   ) : null}
@@ -592,12 +566,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                     </span>
                     <span className="block text-[10px] font-normal text-muted-foreground">
                       {isPlatformOwner
-                        ? viewRoleOverride
-                          ? `PlatformOwner -> ${viewRoleOverride}`
-                          : "PlatformOwner"
+                        ? "PlatformOwner"
                         : currentUser?.accessMode === "OwnerDelegated"
                           ? "Owner Partial-Access"
-                          : `${effectiveRole}${viewRoleOverride ? " (Preview)" : ""}`}
+                          : effectiveRole}
                     </span>
                   </span>
                   <ChevronDown className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />
@@ -611,38 +583,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </span>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                {isPlatformOwner || currentUser?.role === "TenantOwner" ? (
-                  <>
-                    <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                      Simulate Role View
-                    </DropdownMenuLabel>
-                    {ROLE_OPTIONS.map((r) => (
-                      <DropdownMenuItem
-                        key={r}
-                        onSelect={() =>
-                          setViewRoleOverride(
-                            !isPlatformOwner && r === currentUser?.role ? null : r,
-                          )
-                        }
-                        className="flex items-center justify-between text-xs"
-                      >
-                        <span>{r}</span>
-                        {effectiveRole === r ? (
-                          <Check className="h-3.5 w-3.5 text-primary" />
-                        ) : null}
-                      </DropdownMenuItem>
-                    ))}
-                    {isPlatformOwner && viewRoleOverride ? (
-                      <DropdownMenuItem
-                        onSelect={() => setViewRoleOverride(null)}
-                        className="text-xs font-semibold text-primary"
-                      >
-                        Reset to PlatformOwner
-                      </DropdownMenuItem>
-                    ) : null}
-                    <DropdownMenuSeparator />
-                  </>
-                ) : null}
                 {isPlatformOwner ? (
                   <DropdownMenuItem onSelect={() => void navigate({ to: "/platform" })}>
                     <Crown />
@@ -680,7 +620,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
       <AddEmployeeDialog />
       <ApplyLeaveDialog />
-      <Toaster position="top-right" closeButton />
+      <Toaster position="bottom-right" closeButton swipeDirections={["right", "left", "bottom"]} />
     </div>
   );
 }

@@ -49,8 +49,14 @@ export const Route = createFileRoute("/employees")({
 const PAGE_SIZE = 25;
 
 function EmployeesPage() {
-  const { snapshot, hasPermission, directorySearch, setDirectorySearch, setAddEmployeeOpen } =
-    useSession();
+  const {
+    snapshot,
+    visibleEmployeeIds,
+    hasPermission,
+    directorySearch,
+    setDirectorySearch,
+    setAddEmployeeOpen,
+  } = useSession();
 
   const [statusFilter, setStatusFilter] = useState("All");
   const [deptFilter, setDeptFilter] = useState("All");
@@ -61,14 +67,18 @@ function EmployeesPage() {
   const [selectedEmpId, setSelectedEmpId] = useState<string | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
 
-  const allEmployees = snapshot?.employees ?? [];
+  const companyEmployees = snapshot?.employees ?? [];
+  const allEmployees = companyEmployees.filter((e) => visibleEmployeeIds.has(e.id));
   const departments = snapshot?.departments ?? [];
   const locations = snapshot?.locations ?? [];
   const users = snapshot?.users ?? [];
 
+  const canManageOrg = hasPermission("org:manage");
+  const canSeeComp = hasPermission("payroll:run") || hasPermission("employees:pii_reveal");
+  const empById = new Map(companyEmployees.map((e) => [e.id, e]));
+
   const deptById = new Map(departments.map((d) => [d.id, d.name]));
   const locById = new Map(locations.map((l) => [l.id, l]));
-  const empById = new Map(allEmployees.map((e) => [e.id, e]));
   const userById = new Map(users.map((u) => [u.id, u]));
 
   const activeCount = allEmployees.filter((e) => e.status === "Active").length;
@@ -152,12 +162,22 @@ function EmployeesPage() {
       />
 
       <Tabs defaultValue="directory" className="space-y-5">
-        <TabsList>
-          <TabsTrigger value="directory">Employee Directory ({allEmployees.length})</TabsTrigger>
-          <TabsTrigger value="departments">
-            Departments &amp; Approvers ({departments.length})
+        <TabsList className="flex-wrap">
+          <TabsTrigger value="directory">
+            {visibleEmployeeIds.size < companyEmployees.length
+              ? `Team Directory (${allEmployees.length})`
+              : `Employee Directory (${allEmployees.length})`}
           </TabsTrigger>
-          <TabsTrigger value="locations">Locations &amp; Holidays ({locations.length})</TabsTrigger>
+          {canManageOrg ? (
+            <>
+              <TabsTrigger value="departments">
+                Departments &amp; Approvers ({departments.length})
+              </TabsTrigger>
+              <TabsTrigger value="locations">
+                Locations &amp; Holidays ({locations.length})
+              </TabsTrigger>
+            </>
+          ) : null}
         </TabsList>
 
         <TabsContent value="directory" className="space-y-5">
@@ -279,7 +299,7 @@ function EmployeesPage() {
                   <TableHead>Dept / Branch</TableHead>
                   <TableHead>Type</TableHead>
                   <TableHead>Manager</TableHead>
-                  <TableHead>CTC / Mo</TableHead>
+                  {canSeeComp ? <TableHead>CTC / Mo</TableHead> : null}
                   <TableHead>KYC</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Profile</TableHead>
@@ -334,9 +354,11 @@ function EmployeesPage() {
                           ? (empById.get(emp.reportsToId)?.name ?? "—")
                           : "Executive"}
                       </TableCell>
-                      <TableCell className="whitespace-nowrap font-semibold tabular-nums">
-                        {formatINR(emp.monthlyCtc)}
-                      </TableCell>
+                      {canSeeComp ? (
+                        <TableCell className="whitespace-nowrap font-semibold tabular-nums">
+                          {formatINR(emp.monthlyCtc)}
+                        </TableCell>
+                      ) : null}
                       <TableCell>
                         <StatusBadge status={emp.kycStatus} />
                       </TableCell>

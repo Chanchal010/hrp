@@ -13,7 +13,6 @@ export type PermissionKey =
   | "org:manage"
   | "attendance:view"
   | "attendance:approve"
-  | "attendance:devices"
   | "leaves:apply"
   | "leaves:approve"
   | "leaves:policy"
@@ -207,7 +206,6 @@ export interface EmployeeRecord {
   prevEmployerTdsPaid: number;
   kycStatus: KycStatus;
   kycDocuments: KycDocument[];
-  biometricEnrollId: string;
 }
 
 export interface ShiftDefinition {
@@ -229,36 +227,20 @@ export interface ShiftDefinition {
   punchMode: "StrictLogType" | "AlternatingPairs";
 }
 
-export interface BiometricDevice {
-  id: string;
-  tenantId: string;
-  serialNumber: string;
-  name: string;
-  model: string;
-  locationId: string;
-  endpointUrl: string;
-  status: "Connected" | "Offline" | "Blocked";
-  lastHeartbeatAt: string;
-  bufferedCount: number;
-}
-
 export interface RawPunchLog {
   id: string;
   tenantId: string;
-  deviceId: string | null;
-  biometricEnrollId: string;
   employeeId: string | null;
   logType: "IN" | "OUT";
   deviceTimestampIst: string;
   serverReceivedAt: string;
   clockDriftSeconds: number;
-  source: "Biometric" | "MobileGPS" | "Web" | "Manual";
+  source: "MobileGPS" | "Web" | "Manual";
   lat?: number;
   lon?: number;
   gpsAccuracyMeters?: number;
   distanceFromBranchMeters?: number;
-  quarantineReason?:
-    "UnmappedEnrollId" | "ClockDriftExceeded" | "OutsideGeofence" | "MockGpsSuspected" | null;
+  quarantineReason?: "OutsideGeofence" | "MockGpsSuspected" | null;
   skippedDuplicate?: boolean;
 }
 
@@ -277,7 +259,7 @@ export interface AttendanceDailyRecord {
   isEarlyExit: boolean;
   status: "Present" | "HalfDay" | "Absent" | "OnLeave" | "MissingPunch";
   halfDaySecondHalfStatus?: "Present" | "Absent" | null;
-  source: "Biometric" | "MobileGPS" | "Web" | "LeaveSync" | "Manual" | "AutoAbsent";
+  source: "MobileGPS" | "Web" | "LeaveSync" | "Manual" | "AutoAbsent";
   note?: string;
 }
 
@@ -535,7 +517,6 @@ export interface TenantDatabaseSlice {
   sessions: ActiveSessionRecord[];
   employees: EmployeeRecord[];
   shifts: ShiftDefinition[];
-  biometricDevices: BiometricDevice[];
   rawPunches: RawPunchLog[];
   attendance: AttendanceDailyRecord[];
   overtime: OvertimeRecord[];

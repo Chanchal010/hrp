@@ -50,10 +50,9 @@
   3. `Holidays & Locations`: Branch Geofences (`Lat`, `Lon`, `Radius m`), Year Holiday Calendars (`Public`, `Weekly Off`, `Half-Day`), Assignment target precedence (`Location`, `Department`, `Company`).
 
 ### Module 3: Attendance, Shifts & Overtime (`/attendance` Tabs)
-1. `Daily Register`: Date picker, Shift/Status filters, Live `Mobile GPS Punch In/Out` with distance badge, `Run Auto-Attendance` button, Register Table, `Inspect Punches` timeline drawer (with overnight shift & duplicate-tap flags) + `Manual Regularize` modal (Payroll-Lock protected).
-2. `Shifts & Roster`: Shift CRUD (`Core Hours`, `Overnight` auto-detection, `<24h` circular validation, `Grace Mins`, `Half-Day/Absent` thresholds, `OT` flags) + Monthly Roster bulk assignment.
-3. `Biometric Devices & Quarantine`: ADMS `/iclock/cdata?SN=...` registry + `Map Orphaned Enroll ID -> Employee & Reprocess` action.
-4. `Overtime Ledger`: Eligible OT rows with `Regular 1.0x` / `Weekend 1.5x` / `Holiday 2.0x` multipliers, bulk `Approve/Reject` (Payroll-Lock protected).
+1. `Daily & Monthly Register`: View toggle between **`Monthly Register (1–31)`** (sticky employee columns + clickable date cells with instant `Present / Half Day / Absent / Clear` popover + `P/HD/A/L` totals + Bulk Mark Today) and **`Daily Register`** (date picker, lists all visible staff with 1-click `[P] [HD] [A]` buttons inline, GPS Check-In/Out, and Check-In Details drawer). For `Employee` (`SELF`), renders strictly 1 row (their own record, read-only).
+2. `Shifts & Roster`: Hidden for `Employee`; HR/Owner creates Shift Templates (`Core Hours`, `Overnight` auto-detection, `<24h` circular validation) and assigns shifts across scoped team Roster.
+3. `Overtime Ledger`: Scoped via `visibleEmployeeIds`, with `Regular 1.0x` / `Weekend 1.5x` / `Holiday 2.0x` multipliers, Approve/Reject (Payroll-Lock protected). *(All Biometric hardware/ADMS device UI removed in Phase 9).*
 
 ### Module 4: Leave Management (`/leave` Tabs)
 1. `Approvals & Team`: Pending queue showing computed `Net Days`, Holiday/Sandwich tags, Attendance Conflict warning, `Approve` / `Reject (with reason)`.
@@ -86,3 +85,4 @@
 * **Phase 6:** Access & Settings (Provisioned Employee User Accounts management, RBAC Matrix, Session Token Revocation, 180-Day CERT-In Audit Log with JSON Before/After Diff viewer).
 * **Phase 7:** Live Computed Relational Overview Dashboard + Dedicated Employee Self-Service View + Vendor Code-Splitting.
 * **Phase 8:** Added `PlatformOwner` vendor console (`/platform`) with peer `PlatformOwner` creation & tenant PEPM/suspension management, strict `listCompaniesForSession` client tenant isolation, `1 TenantOwner per company` uniqueness guard, and `OwnerDelegated` custom feature-level partial access grants.
+* **Phase 9:** Enforced strict `getVisibleEmployeeIds` scoping across all routes/notifications/search, removed header role switcher, removed all Biometric hardware/quarantine UI, moved toast notifications to `bottom-right` with swipe/slide dismissal, shipped the clickable `1–31` Monthly Attendance Sheet + inline `[P]/[HD]/[A]` Daily Register, and improved mobile `TabsList` wrapping.

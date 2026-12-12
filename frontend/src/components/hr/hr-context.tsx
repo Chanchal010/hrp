@@ -209,7 +209,6 @@ export function HRProvider({ children }: { children: ReactNode }) {
         taxRegime: "New",
         prevEmployerTaxableIncome: 0,
         prevEmployerTdsPaid: 0,
-        biometricEnrollId: "",
         createLoginAccount: true,
         loginRole: "Employee",
         loginScope: "SELF",

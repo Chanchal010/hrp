@@ -285,7 +285,10 @@ export function StatutoryTaxTab() {
   const canReview = hasPermission("payroll:run");
   const [wbPeriod, setWbPeriod] = useState<"OCT_2026" | "PRE_OCT_2026">("OCT_2026");
 
-  const declarations = snapshot?.taxDeclarations ?? [];
+  const allDeclarations = snapshot?.taxDeclarations ?? [];
+  const declarations = canReview
+    ? allDeclarations
+    : allDeclarations.filter((d) => d.employeeId === currentUser?.employeeId);
   const empMap = new Map((snapshot?.employees ?? []).map((e) => [e.id, e]));
 
   async function reviewProof(id: string, status: "Verified" | "Rejected") {

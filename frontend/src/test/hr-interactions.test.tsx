@@ -96,7 +96,6 @@ describe("Multi-tenant HR, Onboarding, Attendance, Leaves & Payroll workflows", 
       taxRegime: "New",
       prevEmployerTaxableIncome: 0,
       prevEmployerTdsPaid: 0,
-      biometricEnrollId: "1090",
       createLoginAccount: true,
       loginRole: "Employee",
       loginScope: "SELF",
@@ -145,17 +144,26 @@ describe("Multi-tenant HR, Onboarding, Attendance, Leaves & Payroll workflows", 
     ).rejects.toThrow(/locked/i);
   });
 
-  it("maps quarantined biometric punch and creates daily attendance", async () => {
+  it("marks monthly/daily attendance inline (Present, HalfDay, Absent) and blocks locked payroll cycles", async () => {
     const snap = await hrmsApi.getTenantSnapshot("tenant-sd-wb");
     const owner = snap.users[0]!;
-    const qPunch = snap.rawPunches.find((p) => p.quarantineReason === "UnmappedEnrollId")!;
-    const emp = snap.employees[4]!;
+    const targetEmp = snap.employees[4]!;
 
-    await hrmsApi.mapQuarantinedPunch("tenant-sd-wb", owner, qPunch.id, emp.id);
-    const updated = await hrmsApi.getTenantSnapshot("tenant-sd-wb");
-    const resolved = updated.rawPunches.find((p) => p.id === qPunch.id);
-    expect(resolved?.quarantineReason).toBeNull();
-    expect(resolved?.employeeId).toBe(emp.id);
+    const saved = await hrmsApi.markEmployeeAttendanceStatus("tenant-sd-wb", owner, {
+      employeeId: targetEmp.id,
+      attendanceDate: "2026-12-12",
+      status: "HalfDay",
+    });
+    expect(saved?.status).toBe("HalfDay");
+
+    // Nov 2026 payroll is already Locked in initial seed -> must block attendance changes
+    await expect(
+      hrmsApi.markEmployeeAttendanceStatus("tenant-sd-wb", owner, {
+        employeeId: targetEmp.id,
+        attendanceDate: "2026-11-15",
+        status: "Absent",
+      }),
+    ).rejects.toThrow(/locked/i);
   });
 
   it("keeps HRContext bridge working and reflects Employee RBAC view", async () => {

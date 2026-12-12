@@ -65,6 +65,7 @@ function LeavePage() {
     activeTenantId,
     snapshot,
     currentUser,
+    visibleEmployeeIds,
     effectiveRole,
     hasPermission,
     setApplyLeaveOpen,
@@ -73,9 +74,9 @@ function LeavePage() {
 
   const canApprove = hasPermission("leaves:approve");
   const canManagePolicy = hasPermission("leaves:policy");
-  const isSelfOnly = effectiveRole === "Employee";
 
-  const employees = snapshot?.employees ?? [];
+  const companyEmployees = snapshot?.employees ?? [];
+  const employees = companyEmployees.filter((e) => visibleEmployeeIds.has(e.id));
   const leaveTypes = snapshot?.leaveTypes ?? [];
   const allApplications = snapshot?.leaveApplications ?? [];
   const allLedger = snapshot?.leaveLedger ?? [];
@@ -83,6 +84,9 @@ function LeavePage() {
     (snapshot?.payrollRuns ?? []).filter((r) => r.status === "Locked").map((r) => r.monthKey),
   );
 
+  const isSelfOnly =
+    (effectiveRole === "Employee" && currentUser?.accessMode !== "OwnerDelegated") ||
+    employees.length <= 1;
   const selfEmpId = currentUser?.employeeId ?? employees[0]?.id ?? "";
   const [balanceEmpId, setBalanceEmpId] = useState(selfEmpId);
   const viewBalEmpId = isSelfOnly ? selfEmpId : balanceEmpId || selfEmpId;
@@ -92,14 +96,11 @@ function LeavePage() {
       ? getLeaveBalancesForEmployee(viewBalEmpId, leaveTypes, snapshot.leaveAllocations, allLedger)
       : [];
 
-  const empMap = new Map(employees.map((e) => [e.id, e]));
+  const empMap = new Map(companyEmployees.map((e) => [e.id, e]));
   const ltMap = new Map(leaveTypes.map((l) => [l.id, l]));
 
-  const scopedApplications = isSelfOnly
-    ? allApplications.filter((a) => a.employeeId === selfEmpId)
-    : allApplications;
-
-  const scopedLedger = isSelfOnly ? allLedger.filter((l) => l.employeeId === selfEmpId) : allLedger;
+  const scopedApplications = allApplications.filter((a) => visibleEmployeeIds.has(a.employeeId));
+  const scopedLedger = allLedger.filter((l) => visibleEmployeeIds.has(l.employeeId));
 
   // Reject reason dialog state
   const [rejectId, setRejectId] = useState<string | null>(null);
@@ -247,12 +248,17 @@ function LeavePage() {
       </div>
 
       <Tabs defaultValue="requests" className="mt-5 space-y-5">
-        <TabsList>
+        <TabsList className="flex-wrap">
           <TabsTrigger value="requests">
-            Leave Requests {pendingCount > 0 ? `(${pendingCount} Pending)` : ""}
+            {isSelfOnly ? "My Leave Requests" : "Leave Requests"}{" "}
+            {pendingCount > 0 ? `(${pendingCount} Pending)` : ""}
           </TabsTrigger>
-          <TabsTrigger value="ledger">Immutable Leave Ledger ({scopedLedger.length})</TabsTrigger>
-          <TabsTrigger value="policies">Policies &amp; Rules ({leaveTypes.length})</TabsTrigger>
+          <TabsTrigger value="ledger">
+            {isSelfOnly ? "My Leave Ledger" : "Immutable Leave Ledger"} ({scopedLedger.length})
+          </TabsTrigger>
+          {canManagePolicy ? (
+            <TabsTrigger value="policies">Policies &amp; Rules ({leaveTypes.length})</TabsTrigger>
+          ) : null}
         </TabsList>
 
         <TabsContent value="requests">

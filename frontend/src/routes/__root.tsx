@@ -96,7 +96,11 @@ function RootShellRouter() {
       <>
         <Outlet />
         <CreateCompanyDialog />
-        <Toaster position="top-right" closeButton />
+        <Toaster
+          position="bottom-right"
+          closeButton
+          swipeDirections={["right", "left", "bottom"]}
+        />
       </>
     );
   }

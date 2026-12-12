@@ -188,7 +188,6 @@ export function BulkImportDialog({
           taxRegime: "New",
           prevEmployerTaxableIncome: 0,
           prevEmployerTdsPaid: 0,
-          biometricEnrollId: "",
           createLoginAccount: true,
           loginRole: "Employee",
           loginScope: "SELF",

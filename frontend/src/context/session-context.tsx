@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import { userHasEffectivePermission } from "@/lib/domain-engine";
+import { getVisibleEmployeeIds, userHasEffectivePermission } from "@/lib/domain-engine";
 import { hrmsApi, qk } from "@/services/hrms-api";
 import type {
   PermissionKey,
@@ -59,6 +59,7 @@ interface SessionContextValue {
   isLoading: boolean;
   currentUser: UserAccount | null;
   effectiveRole: RoleKey;
+  visibleEmployeeIds: Set<string>;
   viewRoleOverride: RoleKey | null;
   hasPermission: (perm: PermissionKey) => boolean;
   directorySearch: string;
@@ -155,6 +156,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   });
 
   const effectiveRole: RoleKey = session.viewRoleOverride ?? currentUser?.role ?? "Employee";
+
+  const visibleEmployeeIds = useMemo(
+    () =>
+      getVisibleEmployeeIds({
+        snapshot,
+        currentUser,
+        effectiveRole,
+        isPlatformOwner,
+      }),
+    [snapshot, currentUser, effectiveRole, isPlatformOwner],
+  );
 
   function hasPermission(perm: PermissionKey): boolean {
     if (!snapshot) return isPlatformOwner && !session.viewRoleOverride;
@@ -263,6 +275,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     isLoading: snapshotQuery.isLoading || companiesQuery.isLoading,
     currentUser,
     effectiveRole,
+    visibleEmployeeIds,
     viewRoleOverride: session.viewRoleOverride,
     hasPermission,
     directorySearch,

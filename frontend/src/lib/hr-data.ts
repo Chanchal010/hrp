@@ -35,7 +35,7 @@ export interface AttendanceRecord {
   worked: string;
   overtime: string;
   status: "Present" | "Late" | "On leave" | "Absent";
-  source: "Biometric" | "Mobile" | "Web" | "Auto-sync" | "—";
+  source: "Mobile" | "Web" | "Auto-sync" | "—";
 }
 
 export interface PayrollRecord {
@@ -240,7 +240,7 @@ export const initialAttendance: AttendanceRecord[] = [
     worked: "4h 18m",
     overtime: "—",
     status: "Present",
-    source: "Biometric",
+    source: "Web",
   },
   {
     id: "AT-2",
@@ -262,7 +262,7 @@ export const initialAttendance: AttendanceRecord[] = [
     worked: "3h 49m",
     overtime: "—",
     status: "Late",
-    source: "Biometric",
+    source: "Web",
   },
   {
     id: "AT-4",
@@ -306,7 +306,7 @@ export const initialAttendance: AttendanceRecord[] = [
     worked: "—",
     overtime: "1h 30m",
     status: "Absent",
-    source: "Biometric",
+    source: "Web",
   },
   {
     id: "AT-8",

@@ -66,7 +66,7 @@ When frontend calls `POST /api/v1/employees` with `{ employeeProfile, loginProvi
 | `listCompaniesForSession()` / `companies.create()` / `companies.update()` | `GET/POST /api/v1/companies`, `PATCH /api/v1/companies/current` | `tenants` (`PlatformOwner` sees all; client users only own memberships), seeds Shifts, Leave Types, WB PT rules, Standard Salary Structure |
 | `org.locations.*` / `org.departments.*` / `org.holidays.*` | `CRUD /api/v1/org/{locations,departments,holidays}` | `locations` (geofence), `departments` (`ltree`), `holiday_calendars`, `holiday_assignments` (`btree_gist`) |
 | `employees.list()` / `create()` / `update()` / `revealPii()` / `bulkImport()` | `GET/POST/PATCH /api/v1/employees`, `POST .../reveal-pii`, `POST .../bulk-import` | Unified Employee+User atomic creation, `python-calamine` parser, AES-GCM reveal logged to `audit_logs` |
-| `attendance.punch()` / `register()` / `sweep()` / `devices.*` / `overtime.*` | `POST /api/v1/attendance/punch`, `GET .../register`, `POST /iclock/cdata`, `POST .../overtime/approve` | Haversine check, ADMS `/iclock/cdata` fast-ack + `procrastinate` worker, midnight shift matcher, OT multiplier calc |
+| `attendance.punch()` / `markEmployeeAttendanceStatus()` / `bulkMarkAttendance()` / `overtime.*` | `POST /api/v1/attendance/punch`, `POST .../mark`, `POST .../bulk-mark`, `GET .../monthly`, `POST .../overtime/approve` | Haversine GPS geofence check, single-cell/bulk `Present`/`HalfDay`/`Absent` marking (Payroll-Lock protected), midnight shift matcher, OT multiplier calc *(Biometric ADMS deferred)* |
 | `leaves.apply()` / `resolve()` / `ledger()` / `encash()` | `GET/POST /api/v1/leaves`, `POST .../{approve,reject}`, `GET .../ledger`, `POST .../encash` | `FOR UPDATE` balance lock, holiday/sandwich/CF-FIFO engine, `leave_ledger_entries`, sync `daily_attendance` |
 | `payroll.preview()` / `runStep()` / `lock()` / `payslipPdf()` / `fnf()` | `POST /api/v1/payroll/runs`, `POST .../{compute,lock}`, `GET .../payslips/{id}/pdf`, `POST .../fnf` | DAG `TopologicalSorter` + `simpleeval`, 50% Wage validator, EPF/ESIC/WB PT/LWF/TDS smoothing, `typst` PDF stream, Gratuity `15/26` |
 | `settings.users.*` / `createDelegatedOwnerAccess()` / `settings.roles.*` / `settings.auditLogs()` | `GET/PATCH /api/v1/settings/{users,roles}`, `POST /api/v1/settings/delegates`, `GET /api/v1/audit-logs` | `tenant_memberships` (`uq_single_tenant_owner` + `custom_permissions` JSONB), `role_permissions`, partitioned `audit_logs` (180d CERT-In) |
@@ -77,7 +77,7 @@ When frontend calls `POST /api/v1/employees` with `{ employeeProfile, loginProvi
 1. Spin up Docker Compose (`PostgreSQL 17` + `PgBouncer` + `Mailpit`) + Alembic migrations (`hrms_migrator` & `hrms_app` RLS policies + `btree_gist` + `ltree`).
 2. Implement `Auth + Multi-Tenant RLS Middleware` -> connect `/login` & `/settings` (`Phase 1/6`).
 3. Implement `Company/Org + Unified Employee Onboarding` -> connect `/employees` (`Phase 2`).
-4. Implement `Attendance/Shifts + /iclock/cdata + Procrastinate` -> connect `/attendance` (`Phase 3`).
+4. Implement `Attendance/Shifts (Monthly Matrix + GPS) + Procrastinate` -> connect `/attendance` (`Phase 3`). *(Biometric ADMS deferred).*
 5. Implement `Leave Ledger + FIFO/Sandwich Engine` -> connect `/leave` (`Phase 4`).
 6. Implement Pure Python `Payroll + Tax + Typst + Gratuity` with 100+ `pytest` unit tests -> connect `/payroll` (`Phase 5`).
 7. Wire Live Overview aggregations + Run full E2E API & Playwright/Vitest verification (`Phase 7`).

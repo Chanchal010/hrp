@@ -154,12 +154,18 @@ export function EmployeeProfileSheet({
         </SheetHeader>
 
         <Tabs defaultValue="lifecycle" className="py-4">
-          <TabsList className="grid w-full grid-cols-5">
+          <TabsList className="flex w-full flex-wrap">
             <TabsTrigger value="lifecycle">Lifecycle</TabsTrigger>
-            <TabsTrigger value="pii">Statutory PII</TabsTrigger>
+            {hasPermission("employees:pii_reveal") ? (
+              <TabsTrigger value="pii">Statutory PII</TabsTrigger>
+            ) : null}
             <TabsTrigger value="work">Shift/Holiday</TabsTrigger>
-            <TabsTrigger value="comp">CTC</TabsTrigger>
-            <TabsTrigger value="login">Login &amp; KYC</TabsTrigger>
+            {hasPermission("payroll:run") || hasPermission("employees:pii_reveal") ? (
+              <TabsTrigger value="comp">CTC</TabsTrigger>
+            ) : null}
+            {hasPermission("employees:edit") || hasPermission("employees:pii_reveal") ? (
+              <TabsTrigger value="login">Login &amp; KYC</TabsTrigger>
+            ) : null}
           </TabsList>
 
           <TabsContent value="lifecycle" className="mt-4 space-y-4 text-sm">
@@ -181,8 +187,8 @@ export function EmployeeProfileSheet({
                 <p className="font-semibold">{manager?.name ?? "Executive / Direct"}</p>
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Biometric Enroll ID</p>
-                <p className="font-mono font-semibold">#{employee.biometricEnrollId}</p>
+                <p className="text-xs text-muted-foreground">KYC Status</p>
+                <p className="font-semibold">{employee.kycStatus}</p>
               </div>
             </div>
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { userHasEffectivePermission } from "@/lib/domain-engine";
+import { getVisibleEmployeeIds, userHasEffectivePermission } from "@/lib/domain-engine";
 import { hrmsApi } from "@/services/hrms-api";
 import { defaultRolesForTenant } from "@/services/mock-db";
 
@@ -95,7 +95,6 @@ describe("PlatformOwner Governance, Single TenantOwner & Partial-Access Delegati
       taxRegime: "New",
       prevEmployerTaxableIncome: 0,
       prevEmployerTdsPaid: 0,
-      biometricEnrollId: "",
       createLoginAccount: true,
       loginRole: "HRAdmin",
       loginScope: "ALL",
@@ -144,5 +143,43 @@ describe("PlatformOwner Governance, Single TenantOwner & Partial-Access Delegati
         todayIso: "2027-04-01",
       }),
     ).toBe(false);
+  });
+
+  it("enforces strict role & team employee visibility (Employee sees self only, DeptManager sees dept tree)", async () => {
+    const snap = await hrmsApi.getTenantSnapshot("tenant-sd-wb");
+    const rahulEmpUser = snap.users.find((u) => u.empCode === "SD-003")!;
+    const aaravMgrUser = snap.users.find((u) => u.empCode === "SD-001")!;
+    const priyaHrUser = snap.users.find((u) => u.empCode === "SD-002")!;
+    const kabirEngUser = snap.users.find((u) => u.empCode === "SD-005")!;
+
+    const rahulVisible = getVisibleEmployeeIds({
+      snapshot: snap,
+      currentUser: rahulEmpUser,
+      effectiveRole: "Employee",
+      isPlatformOwner: false,
+    });
+    expect(rahulVisible.size).toBe(1);
+    expect(rahulVisible.has(rahulEmpUser.employeeId!)).toBe(true);
+    expect(rahulVisible.has(aaravMgrUser.employeeId!)).toBe(false);
+
+    const aaravVisible = getVisibleEmployeeIds({
+      snapshot: snap,
+      currentUser: aaravMgrUser,
+      effectiveRole: "DeptManager",
+      isPlatformOwner: false,
+    });
+    expect(aaravVisible.has(aaravMgrUser.employeeId!)).toBe(true);
+    expect(aaravVisible.has(kabirEngUser.employeeId!)).toBe(true);
+    // Unrelated Retail Sales Rahul & HR Admin Priya are outside Aarav's reporting tree
+    expect(aaravVisible.has(rahulEmpUser.employeeId!)).toBe(false);
+    expect(aaravVisible.has(priyaHrUser.employeeId!)).toBe(false);
+
+    const hrVisible = getVisibleEmployeeIds({
+      snapshot: snap,
+      currentUser: priyaHrUser,
+      effectiveRole: "HRAdmin",
+      isPlatformOwner: false,
+    });
+    expect(hrVisible.size).toBe(snap.employees.length);
   });
 });
