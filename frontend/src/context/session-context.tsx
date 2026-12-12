@@ -2,10 +2,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import { roleHasPermission } from "@/lib/domain-engine";
+import { userHasEffectivePermission } from "@/lib/domain-engine";
 import { hrmsApi, qk } from "@/services/hrms-api";
 import type {
   PermissionKey,
+  PlatformOwnerUser,
   RoleKey,
   TenantCompany,
   TenantDatabaseSlice,
@@ -14,6 +15,7 @@ import type {
 
 interface PersistedSession {
   authenticated: boolean;
+  sessionType: "platform" | "tenant";
   tenantId: string;
   userId: string;
   viewRoleOverride: RoleKey | null;
@@ -23,6 +25,7 @@ const SESSION_STORAGE_KEY = "servicedial_session_v1";
 
 const DEFAULT_SESSION: PersistedSession = {
   authenticated: true,
+  sessionType: "tenant",
   tenantId: "tenant-sd-wb",
   userId: "tenant-sd-wb-usr-owner",
   viewRoleOverride: null,
@@ -36,6 +39,7 @@ function loadPersistedSession(): PersistedSession {
     const parsed = JSON.parse(raw) as Partial<PersistedSession>;
     return {
       authenticated: parsed.authenticated ?? true,
+      sessionType: parsed.sessionType ?? "tenant",
       tenantId: parsed.tenantId || DEFAULT_SESSION.tenantId,
       userId: parsed.userId || DEFAULT_SESSION.userId,
       viewRoleOverride: parsed.viewRoleOverride ?? null,
@@ -47,6 +51,8 @@ function loadPersistedSession(): PersistedSession {
 
 interface SessionContextValue {
   authenticated: boolean;
+  isPlatformOwner: boolean;
+  platformUser: PlatformOwnerUser | null;
   activeTenantId: string;
   companies: TenantCompany[];
   snapshot: TenantDatabaseSlice | undefined;
@@ -66,6 +72,7 @@ interface SessionContextValue {
   switchTenant: (tenantId: string) => Promise<void>;
   setViewRoleOverride: (role: RoleKey | null) => void;
   completeLogin: (tenantId: string, user: UserAccount) => void;
+  completePlatformLogin: (owner: PlatformOwnerUser) => void;
   logout: () => void;
   invalidateTenant: () => Promise<void>;
   resetDemoWorkspace: () => Promise<void>;
@@ -86,9 +93,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
   }, [session]);
 
-  const companiesQuery = useQuery({
-    queryKey: qk.companies,
-    queryFn: () => hrmsApi.listCompanies(),
+  const isPlatformOwner = session.sessionType === "platform";
+
+  const platformQuery = useQuery({
+    queryKey: qk.platformOverview,
+    queryFn: () => hrmsApi.listPlatformOverview(),
+    enabled: isPlatformOwner,
   });
 
   const snapshotQuery = useQuery({
@@ -98,7 +108,33 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   });
 
   const snapshot = snapshotQuery.data;
-  const currentUser = useMemo(() => {
+
+  const platformUser = useMemo(() => {
+    if (!isPlatformOwner) return null;
+    const list = platformQuery.data?.platformOwners ?? [];
+    return list.find((p) => p.id === session.userId) ?? list[0] ?? null;
+  }, [isPlatformOwner, platformQuery.data?.platformOwners, session.userId]);
+
+  const currentUser = useMemo<UserAccount | null>(() => {
+    if (isPlatformOwner) {
+      if (!platformUser) return null;
+      return {
+        id: platformUser.id,
+        tenantId: session.tenantId,
+        employeeId: null,
+        email: platformUser.email,
+        empCode: null,
+        fullName: platformUser.fullName,
+        passwordHashOrDemo: "",
+        role: "TenantOwner",
+        scope: "ALL",
+        accessMode: "RoleDefault",
+        mfaEnabled: platformUser.mfaEnabled,
+        isActive: platformUser.isActive,
+        tokenVersion: platformUser.tokenVersion,
+        lastLoginAt: platformUser.lastLoginAt,
+      };
+    }
     if (!snapshot) return null;
     return (
       snapshot.users.find((u) => u.id === session.userId) ??
@@ -106,18 +142,36 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       snapshot.users[0] ??
       null
     );
-  }, [snapshot, session.userId]);
+  }, [isPlatformOwner, platformUser, snapshot, session.userId, session.tenantId]);
+
+  const companiesQuery = useQuery({
+    queryKey: [...qk.companies, isPlatformOwner ? "platform" : (currentUser?.email ?? "anon")],
+    queryFn: () =>
+      hrmsApi.listCompaniesForSession({
+        isPlatformOwner,
+        email: currentUser?.email ?? null,
+      }),
+    enabled: isPlatformOwner || Boolean(currentUser?.email),
+  });
 
   const effectiveRole: RoleKey = session.viewRoleOverride ?? currentUser?.role ?? "Employee";
 
   function hasPermission(perm: PermissionKey): boolean {
-    if (!snapshot) return false;
-    return roleHasPermission(snapshot.roles, effectiveRole, perm);
+    if (!snapshot) return isPlatformOwner && !session.viewRoleOverride;
+    return userHasEffectivePermission({
+      roles: snapshot.roles,
+      roleKey: effectiveRole,
+      user: isPlatformOwner ? null : currentUser,
+      viewRoleOverride: session.viewRoleOverride,
+      isPlatformOwner,
+      permission: perm,
+    });
   }
 
   async function invalidateTenant() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: qk.companies }),
+      queryClient.invalidateQueries({ queryKey: qk.platformOverview }),
       queryClient.invalidateQueries({
         queryKey: qk.tenantSnapshot(session.tenantId),
       }),
@@ -126,15 +180,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   async function switchTenant(tenantId: string) {
     const targetSlice = await hrmsApi.getTenantSnapshot(tenantId);
-    const ownerOrFirst =
-      targetSlice.users.find((u) => u.role === "TenantOwner") ?? targetSlice.users[0];
     setDirectorySearch("");
-    setSession({
-      authenticated: true,
-      tenantId,
-      userId: ownerOrFirst?.id ?? "",
-      viewRoleOverride: null,
-    });
+    if (isPlatformOwner) {
+      setSession((prev) => ({
+        ...prev,
+        authenticated: true,
+        sessionType: "platform",
+        tenantId,
+        viewRoleOverride: null,
+      }));
+    } else {
+      const matched =
+        targetSlice.users.find(
+          (u) => u.email.toLowerCase() === (currentUser?.email ?? "").toLowerCase(),
+        ) ??
+        targetSlice.users.find((u) => u.role === "TenantOwner") ??
+        targetSlice.users[0];
+      setSession({
+        authenticated: true,
+        sessionType: "tenant",
+        tenantId,
+        userId: matched?.id ?? "",
+        viewRoleOverride: null,
+      });
+    }
     await queryClient.invalidateQueries({ queryKey: qk.tenantSnapshot(tenantId) });
     toast.success(`Switched workspace to ${targetSlice.company.tradeName}`, {
       description: "Data isolated strictly to this company.",
@@ -145,12 +214,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setDirectorySearch("");
     setSession({
       authenticated: true,
+      sessionType: "tenant",
       tenantId,
       userId: user.id,
       viewRoleOverride: null,
     });
     void queryClient.invalidateQueries({ queryKey: qk.companies });
     void queryClient.invalidateQueries({ queryKey: qk.tenantSnapshot(tenantId) });
+  }
+
+  function completePlatformLogin(owner: PlatformOwnerUser) {
+    setDirectorySearch("");
+    setSession((prev) => ({
+      authenticated: true,
+      sessionType: "platform",
+      tenantId: prev.tenantId || "tenant-sd-wb",
+      userId: owner.id,
+      viewRoleOverride: null,
+    }));
+    void queryClient.invalidateQueries({ queryKey: qk.platformOverview });
+    void queryClient.invalidateQueries({ queryKey: qk.companies });
   }
 
   function setViewRoleOverride(role: RoleKey | null) {
@@ -172,6 +255,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const value: SessionContextValue = {
     authenticated: session.authenticated,
+    isPlatformOwner,
+    platformUser,
     activeTenantId: session.tenantId,
     companies: companiesQuery.data ?? [],
     snapshot,
@@ -191,6 +276,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     switchTenant,
     setViewRoleOverride,
     completeLogin,
+    completePlatformLogin,
     logout,
     invalidateTenant,
     resetDemoWorkspace,

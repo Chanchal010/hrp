@@ -16,22 +16,30 @@
 ---
 
 ## 2. Non-Negotiable PostgreSQL Multi-Tenant & Concurrency Rules
-1. **Role Separation:**
+1. **Two-Plane Tables (Platform Control vs. RLS Client Tenants):**
+   - `platform_owners` & `platform_audit_logs` live at the SaaS operator plane (no `tenant_id`, invisible to `hrms_app` client RLS queries, queried strictly by `PlatformOwner` endpoints with dedicated `platform_jwt` claims).
+   - `tenants(id, legal_name, trade_name, status, plan_pepm_rate, seat_limit, ...)` enforces suspension status at auth/middleware level (`403 TENANT_SUSPENDED`).
+2. **Single `TenantOwner` + Owner Partial-Access Delegation Constraints:**
+   - Partial unique index on `tenant_memberships`:
+     `CREATE UNIQUE INDEX uq_single_tenant_owner ON tenant_memberships(tenant_id) WHERE role = 'TenantOwner';`
+   - Multiple `HRAdmin`, `PayrollAdmin`, `DeptManager`, and `Employee` rows per tenant remain unrestricted.
+   - Delegated partial access stored directly on `tenant_memberships`: `access_mode ('RoleDefault' | 'OwnerDelegated')`, `custom_permissions JSONB`, `delegated_by_user_id`, `delegation_note`, `delegation_expires_at DATE`. Permission checker evaluates `custom_permissions` & expiry server-side on every request.
+3. **Role Separation:**
    - `hrms_migrator` (table owner, runs Alembic migrations only).
    - `hrms_app` (`NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`) used by FastAPI & Procrastinate workers.
-2. **Mandatory RLS Enforcement on All Tenant Tables:**
+4. **Mandatory RLS Enforcement on All Tenant Tables:**
    - Leading composite PK/unique index column `(tenant_id, ...)` on every table.
    - `ALTER TABLE <tbl> ENABLE ROW LEVEL SECURITY; ALTER TABLE <tbl> FORCE ROW LEVEL SECURITY;`
    - Policy checks `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid`.
-3. **PgBouncer + `asyncpg` Safety:**
+5. **PgBouncer + `asyncpg` Safety:**
    - `create_async_engine(..., connect_args={"statement_cache_size": 0})` (disables prepared statement protocol mismatch under PgBouncer transaction mode).
    - `plan_cache_mode = force_custom_plan` in `postgresql.conf` (prevents 5x–10x generic plan pollution across small vs large tenants).
    - Every query runs inside explicit `async with session.begin():` calling `SELECT set_config('app.tenant_id', :tid, true)` (`SET LOCAL`, never global `SET`).
-4. **Database-Level Temporal Exclusion Constraints (`btree_gist`):**
+6. **Database-Level Temporal Exclusion Constraints (`btree_gist`):**
    - `leave_applications`: `EXCLUDE USING gist (tenant_id WITH =, employee_id WITH =, daterange(from_date, to_date, '[]') WITH &&) WHERE (status IN ('Pending','Approved') AND is_half_day = false)`
    - `shift_assignments` & `holiday_assignments`: non-overlapping `daterange` constraints.
    - `payslips`: `EXCLUDE USING gist (tenant_id WITH =, employee_id WITH =, daterange(period_start, period_end, '[]') WITH &&) WHERE (status != 'Cancelled')`
-5. **Financial Precision:** Store amounts in `NUMERIC(14, 2)` and compute strictly with Python `decimal.Decimal`. Never store binary PDFs or selfies inside Postgres—store frozen `snapshot_jsonb` + R2 object keys.
+7. **Financial Precision:** Store amounts in `NUMERIC(14, 2)` and compute strictly with Python `decimal.Decimal`. Never store binary PDFs or selfies inside Postgres—store frozen `snapshot_jsonb` + R2 object keys.
 
 ---
 
@@ -53,14 +61,15 @@ When frontend calls `POST /api/v1/employees` with `{ employeeProfile, loginProvi
 
 | Frontend Method (`hrmsApi.*`) | FastAPI Route | Backend Mechanics & Tables |
 | :--- | :--- | :--- |
-| `auth.login()` / `auth.verifyMfa()` / `auth.switchTenant()` | `POST /api/v1/auth/{login,mfa,refresh,switch-tenant,logout}` | Argon2id (`pwdlib`), `PyJWT` 15m + `user_sessions` SHA-256 refresh rotation, `token_version` check, `slowapi` rate limiter |
-| `companies.list()` / `companies.create()` / `companies.update()` | `GET/POST /api/v1/companies`, `PATCH /api/v1/companies/current` | `tenants`, auto-seed default Shifts, Leave Types, WB PT rules, Standard Salary Structure |
+| `auth.login()` / `auth.verifyMfa()` / `auth.switchTenant()` | `POST /api/v1/auth/{login,mfa,refresh,switch-tenant,logout}` | Argon2id (`pwdlib`), checks `platform_owners` + `tenants.status`, `PyJWT` 15m + `user_sessions` SHA-256 refresh rotation, `token_version`, `slowapi` |
+| `listPlatformOverview()` / `createPlatformOwner()` / `updatePlatformOwner()` / `updateTenantPlatformPlan()` | `GET /api/v1/platform/overview`, `POST/PATCH /api/v1/platform/owners`, `PATCH /api/v1/platform/tenants/{id}` | `PlatformOwner`-only endpoints; manages peer `platform_owners`, tenant PEPM rate/seat cap/suspension, `platform_audit_logs` |
+| `listCompaniesForSession()` / `companies.create()` / `companies.update()` | `GET/POST /api/v1/companies`, `PATCH /api/v1/companies/current` | `tenants` (`PlatformOwner` sees all; client users only own memberships), seeds Shifts, Leave Types, WB PT rules, Standard Salary Structure |
 | `org.locations.*` / `org.departments.*` / `org.holidays.*` | `CRUD /api/v1/org/{locations,departments,holidays}` | `locations` (geofence), `departments` (`ltree`), `holiday_calendars`, `holiday_assignments` (`btree_gist`) |
 | `employees.list()` / `create()` / `update()` / `revealPii()` / `bulkImport()` | `GET/POST/PATCH /api/v1/employees`, `POST .../reveal-pii`, `POST .../bulk-import` | Unified Employee+User atomic creation, `python-calamine` parser, AES-GCM reveal logged to `audit_logs` |
 | `attendance.punch()` / `register()` / `sweep()` / `devices.*` / `overtime.*` | `POST /api/v1/attendance/punch`, `GET .../register`, `POST /iclock/cdata`, `POST .../overtime/approve` | Haversine check, ADMS `/iclock/cdata` fast-ack + `procrastinate` worker, midnight shift matcher, OT multiplier calc |
 | `leaves.apply()` / `resolve()` / `ledger()` / `encash()` | `GET/POST /api/v1/leaves`, `POST .../{approve,reject}`, `GET .../ledger`, `POST .../encash` | `FOR UPDATE` balance lock, holiday/sandwich/CF-FIFO engine, `leave_ledger_entries`, sync `daily_attendance` |
 | `payroll.preview()` / `runStep()` / `lock()` / `payslipPdf()` / `fnf()` | `POST /api/v1/payroll/runs`, `POST .../{compute,lock}`, `GET .../payslips/{id}/pdf`, `POST .../fnf` | DAG `TopologicalSorter` + `simpleeval`, 50% Wage validator, EPF/ESIC/WB PT/LWF/TDS smoothing, `typst` PDF stream, Gratuity `15/26` |
-| `settings.users.*` / `settings.roles.*` / `settings.auditLogs()` | `GET/PATCH /api/v1/settings/{users,roles}`, `GET /api/v1/audit-logs` | `tenant_memberships`, `role_permissions`, partitioned `audit_logs` (180d CERT-In) |
+| `settings.users.*` / `createDelegatedOwnerAccess()` / `settings.roles.*` / `settings.auditLogs()` | `GET/PATCH /api/v1/settings/{users,roles}`, `POST /api/v1/settings/delegates`, `GET /api/v1/audit-logs` | `tenant_memberships` (`uq_single_tenant_owner` + `custom_permissions` JSONB), `role_permissions`, partitioned `audit_logs` (180d CERT-In) |
 
 ---
 

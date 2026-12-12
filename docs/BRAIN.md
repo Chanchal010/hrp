@@ -11,8 +11,11 @@
    - **Backend (Future Phase):** FastAPI + Granian (`BSD-3`) + SQLAlchemy 2.0 (`asyncpg`) + PostgreSQL 16/17 (`RLS` + `PgBouncer`) + Procrastinate (`MIT`, Postgres-backed transactional queue for Stage 1) + Typst (`Apache-2.0`, 50–100 ms PDF, 10–30 MB RAM).
 3. **Never Replicate Frappe/ERPNext Friction:**
    - **Unified Employee + Account Provisioning:** When HR/Admin creates an Employee (capturing recruitment/joining data), their **Login ID, initial password/invite link, RBAC Role, and Tenant membership are created atomically in the same flow**. Never force HR to separately create User -> Employee -> User Permissions.
-   - **Strict Multi-Tenant Isolation:** Every piece of data belongs to `tenant_id`. Switching from Company A to Company B never leaks employees, holidays, attendance, leaves, payroll, or audit records.
-   - **Role-Based Experience:** Admins/HR/Managers see management scopes; provisioned Employees logging in see strictly Employee Self-Service (`Overview`, `My Attendance & Quick Punch`, `My Leaves & Balances`, `My Payslips & Tax Declarations`).
+   - **Two-Plane Governance (Platform vs. Client Tenant):**
+     - **Vendor Control Plane (`PlatformOwner`):** Synced at the platform root (`platformOwners` / `platformAuditLogs`), invisible inside client HR directories. Any `PlatformOwner` can manage all client companies (headcount, PEPM pricing, seat caps, Active/Suspended state, workspace inspection) AND create peer `PlatformOwner` accounts.
+     - **Client Company Roles (5 Fixed Roles + Owner Partial-Access):** Every company has **strictly ONE primary `TenantOwner`** (full 16 permissions). Multiple `HRAdmin`, `PayrollAdmin`, `DeptManager`, and `Employee` accounts are unrestricted. To let someone act on the owner's behalf on selected features without creating a second `TenantOwner`, the `TenantOwner` issues an **`OwnerDelegated` Partial-Access** login (`email + password + customPermissions[] + optional expiry`).
+   - **Strict Multi-Tenant Isolation:** Every piece of data belongs to `tenant_id`. Client users only see their own company (or companies they explicitly belong to)—never unrelated client companies. Switching from Company A to Company B (available across all tenants only to `PlatformOwner`) never leaks employees, holidays, attendance, leaves, payroll, or audit records.
+   - **Role-Based Experience:** Admins/HR/Managers see management scopes; `OwnerDelegated` users see strictly the modules/actions granted in their custom permissions; provisioned Employees logging in see strictly Employee Self-Service (`Overview`, `My Attendance & Quick Punch`, `My Leaves & Balances`, `My Payslips & Tax Declarations`).
 
 ---
 
@@ -26,6 +29,7 @@ Each feature connects directly to the ones before it:
 6. **Phase 5 — Payroll & Payslip Engine (`/payroll`):** 4-Step Wizard syncing real Attendance `payment_days` + Approved `Overtime` + Leave `LWP/Encashment` + Variable Adjustments/Arrears (`+/-`), **50% Wage Rule** compliance check, **EPF (12%/₹15k)**, **ESIC (0.75%/3.25%/₹21k)**, **West Bengal Oct 2026 PT Slabs (`₹0–₹208`)**, **WB LWF (Jun/Dec)**, **New vs Old Tax Regime YTD + Monthly TDS Smoothing**, Structure & Formula Tester, Payslip Preview matching Typst PDF, Lock Run (freezes Attendance/Leaves!), Exports (Bank NEFT/ECR/Statutory), **FnF & Gratuity (`1-Yr FTE` / `5-Yr Perm`, `15/26`)**.
 7. **Phase 6 — Access & Settings (`/settings`):** Company Statutory Editor, Live synced **Auto-Created Employee User Accounts** (Reset Password, MFA toggle, Suspend, Role/Scope matrix), Real UI RBAC Enforcement across all routes/buttons, Filterable 180-Day CERT-In Audit Log with JSON Before/After Diff drawer.
 8. **Phase 7 — Live Relational Overview Dashboard (`/`) & Final E2E Frontend Audit:** Replace all hardcoded KPIs (`231`, `₹18.64L`) with real live computed metrics per Company & Role, full Vitest suite, `tsc --noEmit`, `eslint`, and static `vite build` verification.
+9. **Phase 8 — PlatformOwner Console (`/platform`), Single-TenantOwner Guard & Owner Partial-Access Delegation:** Separate vendor control plane (`PlatformOwner` role with peer-operator creation, client PEPM billing/seat/suspension controls, & workspace inspection), strict client sidebar tenant isolation (`listCompaniesForSession`), 1-`TenantOwner`-per-company rule, and `OwnerDelegated` partial-permission logins in `/settings`.
 
 ---
 
@@ -52,7 +56,8 @@ Each feature connects directly to the ones before it:
 ---
 
 ## 5. Active Phase Ledger & Rulings
-* **[Status]** Phases 0–7 Frontend COMPLETE & VERIFIED (`13/13` Vitest passed, `tsc -b --noEmit && vite build` passed, `eslint` `0` errors). Ready for interactive preview and Phase 8+ FastAPI + PostgreSQL RLS backend build.
+* **[Status]** Phases 0–8 Frontend COMPLETE & VERIFIED. Ready for interactive preview and FastAPI + PostgreSQL RLS backend build.
 * **Ruling 0.1:** Preserved `screenshot-perfect/` untouched to respect Lovable git history; copied clean source into `servicedial-hrms/frontend/` and removed Nitro/TanStack Start SSR + unused `recharts`/`embla` template bloat so frontend builds strictly as static HTML/JS/CSS for Caddy.
 * **Ruling 1.1:** `domain-engine.ts` + `hrms-api.ts` enforce strict `tenantId` isolation, cycle checks, date-versioned WB PT (Oct 1, 2026), FY26-27 New Tax Regime Sec 87A + marginal relief, and Code on Wages 50% Rule as pure functions verified by Vitest.
 * **Ruling 7.1:** Code-split vendor chunks (`react-vendor`, `tanstack-vendor`, `radix-vendor`, `icons-vendor`) + dynamic route chunks via `@tanstack/router-plugin` `autoCodeSplitting: true` so every static asset chunk stays lightweight on budget servers.
+* **Ruling 8.1:** `PlatformOwner` lives in `RootMockDatabase.platformOwners` outside tenant slices, can provision peer `PlatformOwner`s and suspend/price client tenants, and sees all companies; client company users (`TenantOwner` through `Employee`) have strict `listCompaniesForSession` isolation, max `1 TenantOwner` per company, and optional `OwnerDelegated` custom-permission grants managed in `/settings`.

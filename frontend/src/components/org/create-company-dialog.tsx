@@ -51,7 +51,13 @@ const INITIAL_FORM = {
 };
 
 export function CreateCompanyDialog() {
-  const { createCompanyOpen, setCreateCompanyOpen, completeLogin, invalidateTenant } = useSession();
+  const {
+    createCompanyOpen,
+    setCreateCompanyOpen,
+    isPlatformOwner,
+    completeLogin,
+    invalidateTenant,
+  } = useSession();
   const [form, setForm] = useState(INITIAL_FORM);
   const [submitting, setSubmitting] = useState(false);
 
@@ -77,7 +83,9 @@ export function CreateCompanyDialog() {
         ownerPassword: form.ownerPassword,
       });
       await invalidateTenant();
-      completeLogin(company.id, ownerUser);
+      if (!isPlatformOwner) {
+        completeLogin(company.id, ownerUser);
+      }
       setCreateCompanyOpen(false);
       setForm(INITIAL_FORM);
       toast.success(`Created isolated workspace: ${company.tradeName}`, {

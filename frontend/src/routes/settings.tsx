@@ -10,14 +10,23 @@ import {
   MonitorSmartphone,
   Save,
   ShieldCheck,
-  UsersRound,
+  UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { PageHeader, SectionTitle, StatusBadge } from "@/components/hr/shared";
+import { PageHeader, SectionTitle } from "@/components/hr/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -45,15 +54,24 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSession } from "@/context/session-context";
 import { hrmsApi } from "@/services/hrms-api";
-import type { AuditLogEntry, DataScope, RoleKey } from "@/types/hrms";
+import { ALL_PERMISSIONS } from "@/services/mock-db";
+import type { AuditLogEntry, DataScope, PermissionKey, RoleKey, UserAccount } from "@/types/hrms";
 
 export const Route = createFileRoute("/settings")({
   component: SettingsPage,
 });
 
 function SettingsPage() {
-  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } = useSession();
+  const {
+    activeTenantId,
+    snapshot,
+    currentUser,
+    isPlatformOwner,
+    hasPermission,
+    invalidateTenant,
+  } = useSession();
   const canManage = hasPermission("settings:manage");
+  const isOwnerOrPlatform = isPlatformOwner || currentUser?.role === "TenantOwner";
 
   const company = snapshot?.company;
   const roles = snapshot?.roles ?? [];
@@ -89,6 +107,23 @@ function SettingsPage() {
   const [moduleFilter, setModuleFilter] = useState("ALL");
   const [auditSearch, setAuditSearch] = useState("");
   const [selectedLog, setSelectedLog] = useState<AuditLogEntry | null>(null);
+  const [delegateOpen, setDelegateOpen] = useState(false);
+  const [editingDelegate, setEditingDelegate] = useState<UserAccount | null>(null);
+  const [delegateForm, setDelegateForm] = useState({
+    fullName: "",
+    email: "",
+    password: "",
+    scope: "ALL" as DataScope,
+    delegationNote: "Acting on behalf of Tenant Owner",
+    delegationExpiresAt: "",
+    mfaEnabled: false,
+    customPermissions: [
+      "employees:view",
+      "attendance:view",
+      "payroll:run",
+      "audit:view",
+    ] as PermissionKey[],
+  });
 
   const filteredLogs = auditLogs.filter((l) => {
     const modOk = moduleFilter === "ALL" || l.module === moduleFilter;
@@ -111,19 +146,68 @@ function SettingsPage() {
     patch: {
       role?: RoleKey;
       scope?: DataScope;
+      accessMode?: "RoleDefault" | "OwnerDelegated";
+      customPermissions?: PermissionKey[];
       mfaEnabled?: boolean;
       isActive?: boolean;
       revokeSessions?: boolean;
     },
   ) {
     if (!currentUser) return;
-    await hrmsApi.updateUserAccountAccess(activeTenantId, currentUser, userId, patch);
-    await invalidateTenant();
-    toast.success(
-      patch.revokeSessions
-        ? "User tokenVersion bumped — active sessions invalidated"
-        : "User account access updated",
-    );
+    try {
+      await hrmsApi.updateUserAccountAccess(activeTenantId, currentUser, userId, patch);
+      await invalidateTenant();
+      toast.success(
+        patch.revokeSessions
+          ? "User tokenVersion bumped — active sessions invalidated"
+          : "User account access updated",
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update user access");
+    }
+  }
+
+  function toggleDelegatePerm(perm: PermissionKey) {
+    setDelegateForm((prev) => ({
+      ...prev,
+      customPermissions: prev.customPermissions.includes(perm)
+        ? prev.customPermissions.filter((p) => p !== perm)
+        : [...prev.customPermissions, perm],
+    }));
+  }
+
+  async function handleSaveDelegate(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!currentUser) return;
+    try {
+      if (editingDelegate) {
+        await hrmsApi.updateUserAccountAccess(activeTenantId, currentUser, editingDelegate.id, {
+          scope: delegateForm.scope,
+          accessMode: "OwnerDelegated",
+          customPermissions: delegateForm.customPermissions,
+          delegationNote: delegateForm.delegationNote,
+          delegationExpiresAt: delegateForm.delegationExpiresAt || null,
+        });
+        toast.success(`Updated partial permissions for ${editingDelegate.fullName}`);
+      } else {
+        await hrmsApi.createDelegatedOwnerAccess(activeTenantId, currentUser, {
+          fullName: delegateForm.fullName,
+          email: delegateForm.email,
+          password: delegateForm.password,
+          scope: delegateForm.scope,
+          customPermissions: delegateForm.customPermissions,
+          delegationNote: delegateForm.delegationNote,
+          delegationExpiresAt: delegateForm.delegationExpiresAt || null,
+          mfaEnabled: delegateForm.mfaEnabled,
+        });
+        toast.success(`Owner partial access granted to ${delegateForm.email}`);
+      }
+      await invalidateTenant();
+      setDelegateOpen(false);
+      setEditingDelegate(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Delegation failed");
+    }
   }
 
   async function toggleRole(role: RoleKey, enabled: boolean) {
@@ -179,18 +263,44 @@ function SettingsPage() {
 
         <TabsContent value="users" className="space-y-5">
           <Card className="overflow-hidden">
-            <div className="border-b p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b p-5">
               <SectionTitle
-                title="Provisioned employee & admin accounts"
-                description="Automatically created during Employee Onboarding — manage roles, data scopes, MFA, or force logout instantly."
-                action={<UsersRound className="h-4 w-4 text-muted-foreground" />}
+                title="Provisioned employee, admin & owner-delegate accounts"
+                description="Max 1 primary TenantOwner per company. Multiple HR Admins, Payroll Admins, Managers & Employees allowed. TenantOwner may grant partial feature access to any email."
               />
+              {isOwnerOrPlatform ? (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setEditingDelegate(null);
+                    setDelegateForm({
+                      fullName: "",
+                      email: "",
+                      password: "",
+                      scope: "ALL",
+                      delegationNote: "Partial feature access granted by Tenant Owner",
+                      delegationExpiresAt: "",
+                      mfaEnabled: false,
+                      customPermissions: [
+                        "employees:view",
+                        "attendance:view",
+                        "payroll:run",
+                        "audit:view",
+                      ],
+                    });
+                    setDelegateOpen(true);
+                  }}
+                >
+                  <UserPlus className="h-4 w-4" />
+                  Grant Owner Partial Access
+                </Button>
+              ) : null}
             </div>
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/40">
                   <TableHead>User &amp; Login ID</TableHead>
-                  <TableHead>Role</TableHead>
+                  <TableHead>Role / Delegation</TableHead>
                   <TableHead>Visibility Scope</TableHead>
                   <TableHead>MFA</TableHead>
                   <TableHead>Active</TableHead>
@@ -198,75 +308,129 @@ function SettingsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {users.map((u) => (
-                  <TableRow key={u.id}>
-                    <TableCell>
-                      <p className="font-semibold">{u.fullName}</p>
-                      <p className="font-mono text-xs text-muted-foreground">
-                        {u.email} {u.empCode ? `· ${u.empCode}` : ""}
-                      </p>
-                    </TableCell>
-                    <TableCell className="w-44">
-                      <Select
-                        disabled={!canManage || u.id === currentUser?.id}
-                        value={u.role}
-                        onValueChange={(r) => void updateUser(u.id, { role: r as RoleKey })}
-                      >
-                        <SelectTrigger className="h-8 text-xs">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {roles.map((r) => (
-                            <SelectItem key={r.role} value={r.role}>
-                              {r.role}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </TableCell>
-                    <TableCell className="w-40">
-                      <Select
-                        disabled={!canManage}
-                        value={u.scope}
-                        onValueChange={(s) => void updateUser(u.id, { scope: s as DataScope })}
-                      >
-                        <SelectTrigger className="h-8 text-xs">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="ALL">ALL</SelectItem>
-                          <SelectItem value="DEPARTMENT_TREE">DEPARTMENT_TREE</SelectItem>
-                          <SelectItem value="DIRECT_REPORTS">DIRECT_REPORTS</SelectItem>
-                          <SelectItem value="SELF">SELF</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </TableCell>
-                    <TableCell>
-                      <Switch
-                        disabled={!canManage}
-                        checked={u.mfaEnabled}
-                        onCheckedChange={(mfaEnabled) => void updateUser(u.id, { mfaEnabled })}
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <Switch
-                        disabled={!canManage || u.id === currentUser?.id}
-                        checked={u.isActive}
-                        onCheckedChange={(isActive) => void updateUser(u.id, { isActive })}
-                      />
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={!canManage}
-                        onClick={() => void updateUser(u.id, { revokeSessions: true })}
-                      >
-                        Revoke (v{u.tokenVersion})
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {users.map((u) => {
+                  const isDelegated = u.accessMode === "OwnerDelegated";
+                  return (
+                    <TableRow key={u.id}>
+                      <TableCell>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-semibold">{u.fullName}</p>
+                          {u.role === "TenantOwner" ? (
+                            <Badge variant="info" className="text-[10px]">
+                              1 / 1 Unique Owner
+                            </Badge>
+                          ) : null}
+                          {isDelegated ? (
+                            <Badge variant="warning" className="text-[10px]">
+                              Partial Access ({u.customPermissions?.length ?? 0} perms)
+                            </Badge>
+                          ) : null}
+                        </div>
+                        <p className="font-mono text-xs text-muted-foreground">
+                          {u.email} {u.empCode ? `· ${u.empCode}` : ""}
+                        </p>
+                        {isDelegated && u.delegationNote ? (
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            {u.delegationNote}
+                            {u.delegationExpiresAt ? ` · Expires ${u.delegationExpiresAt}` : ""}
+                          </p>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className="w-48">
+                        {isDelegated ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={!isOwnerOrPlatform}
+                            onClick={() => {
+                              setEditingDelegate(u);
+                              setDelegateForm({
+                                fullName: u.fullName,
+                                email: u.email,
+                                password: "",
+                                scope: u.scope,
+                                delegationNote: u.delegationNote ?? "",
+                                delegationExpiresAt: u.delegationExpiresAt ?? "",
+                                mfaEnabled: u.mfaEnabled,
+                                customPermissions: u.customPermissions ?? [],
+                              });
+                              setDelegateOpen(true);
+                            }}
+                          >
+                            <KeyRound className="h-3.5 w-3.5" />
+                            Edit Features
+                          </Button>
+                        ) : (
+                          <Select
+                            disabled={
+                              !canManage || u.id === currentUser?.id || u.role === "TenantOwner"
+                            }
+                            value={u.role}
+                            onValueChange={(r) => void updateUser(u.id, { role: r as RoleKey })}
+                          >
+                            <SelectTrigger className="h-8 text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {roles.map((r) => (
+                                <SelectItem
+                                  key={r.role}
+                                  value={r.role}
+                                  disabled={r.role === "TenantOwner" && u.role !== "TenantOwner"}
+                                >
+                                  {r.role}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      </TableCell>
+                      <TableCell className="w-40">
+                        <Select
+                          disabled={!canManage}
+                          value={u.scope}
+                          onValueChange={(s) => void updateUser(u.id, { scope: s as DataScope })}
+                        >
+                          <SelectTrigger className="h-8 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="ALL">ALL</SelectItem>
+                            <SelectItem value="DEPARTMENT_TREE">DEPARTMENT_TREE</SelectItem>
+                            <SelectItem value="DIRECT_REPORTS">DIRECT_REPORTS</SelectItem>
+                            <SelectItem value="SELF">SELF</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </TableCell>
+                      <TableCell>
+                        <Switch
+                          disabled={!canManage}
+                          checked={u.mfaEnabled}
+                          onCheckedChange={(mfaEnabled) => void updateUser(u.id, { mfaEnabled })}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Switch
+                          disabled={
+                            !canManage || u.id === currentUser?.id || u.role === "TenantOwner"
+                          }
+                          checked={u.isActive}
+                          onCheckedChange={(isActive) => void updateUser(u.id, { isActive })}
+                        />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={!canManage}
+                          onClick={() => void updateUser(u.id, { revokeSessions: true })}
+                        >
+                          Revoke (v{u.tokenVersion})
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </Card>
@@ -561,6 +725,198 @@ function SettingsPage() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Owner Partial-Access Delegation Modal */}
+      <Dialog
+        open={delegateOpen}
+        onOpenChange={(open) => {
+          setDelegateOpen(open);
+          if (!open) setEditingDelegate(null);
+        }}
+      >
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              {editingDelegate
+                ? `Edit Partial Access — ${editingDelegate.fullName}`
+                : "Grant Owner Partial Access (New Email + Password)"}
+            </DialogTitle>
+            <DialogDescription>
+              Keep exactly ONE primary TenantOwner while giving a trusted co-founder, CA, or deputy
+              an independent login limited strictly to the selected features below.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveDelegate} className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="grid gap-1 text-xs font-medium">
+                Delegate Full Name *
+                <Input
+                  required
+                  disabled={Boolean(editingDelegate)}
+                  placeholder="e.g. Ritu Sen (Auditor)"
+                  value={delegateForm.fullName}
+                  onChange={(e) => setDelegateForm({ ...delegateForm, fullName: e.target.value })}
+                />
+              </label>
+              <label className="grid gap-1 text-xs font-medium">
+                Login Email ID *
+                <Input
+                  required
+                  type="email"
+                  disabled={Boolean(editingDelegate)}
+                  placeholder="deputy@company.in"
+                  value={delegateForm.email}
+                  onChange={(e) => setDelegateForm({ ...delegateForm, email: e.target.value })}
+                />
+              </label>
+              {!editingDelegate ? (
+                <label className="grid gap-1 text-xs font-medium">
+                  Initial Password *
+                  <Input
+                    required
+                    minLength={6}
+                    placeholder="Minimum 6 characters"
+                    value={delegateForm.password}
+                    onChange={(e) => setDelegateForm({ ...delegateForm, password: e.target.value })}
+                  />
+                </label>
+              ) : null}
+              <label className="grid gap-1 text-xs font-medium">
+                Optional Expiry Date
+                <Input
+                  type="date"
+                  value={delegateForm.delegationExpiresAt}
+                  onChange={(e) =>
+                    setDelegateForm({ ...delegateForm, delegationExpiresAt: e.target.value })
+                  }
+                />
+              </label>
+              <label className="grid gap-1 text-xs font-medium">
+                Visibility Scope
+                <Select
+                  value={delegateForm.scope}
+                  onValueChange={(s) => setDelegateForm({ ...delegateForm, scope: s as DataScope })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">ALL (Company-Wide)</SelectItem>
+                    <SelectItem value="DEPARTMENT_TREE">DEPARTMENT_TREE</SelectItem>
+                    <SelectItem value="DIRECT_REPORTS">DIRECT_REPORTS</SelectItem>
+                    <SelectItem value="SELF">SELF</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              <label className="grid gap-1 text-xs font-medium">
+                Audit Note
+                <Input
+                  value={delegateForm.delegationNote}
+                  onChange={(e) =>
+                    setDelegateForm({ ...delegateForm, delegationNote: e.target.value })
+                  }
+                />
+              </label>
+            </div>
+
+            <div className="space-y-2 rounded-xl border p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Allowed Feature Permissions ({delegateForm.customPermissions.length} /{" "}
+                  {ALL_PERMISSIONS.length})
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-[11px]"
+                    onClick={() =>
+                      setDelegateForm((p) => ({
+                        ...p,
+                        customPermissions: [
+                          "employees:view",
+                          "attendance:view",
+                          "payroll:view_own",
+                          "payroll:run",
+                          "payroll:export",
+                          "audit:view",
+                        ],
+                      }))
+                    }
+                  >
+                    Preset: CA / Payroll
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-[11px]"
+                    onClick={() =>
+                      setDelegateForm((p) => ({
+                        ...p,
+                        customPermissions: [
+                          "employees:view",
+                          "employees:edit",
+                          "attendance:view",
+                          "attendance:approve",
+                          "leaves:apply",
+                          "leaves:approve",
+                        ],
+                      }))
+                    }
+                  >
+                    Preset: Ops Deputy
+                  </Button>
+                </div>
+              </div>
+              <div className="grid gap-2 pt-1 sm:grid-cols-2">
+                {ALL_PERMISSIONS.map((perm) => {
+                  const checked = delegateForm.customPermissions.includes(perm);
+                  return (
+                    <label
+                      key={perm}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs hover:bg-muted/50"
+                    >
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={() => toggleDelegatePerm(perm)}
+                      />
+                      <span className="font-mono">{perm}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            {!editingDelegate ? (
+              <label className="flex items-center justify-between rounded-lg border p-3 text-xs">
+                <span>Require 6-Digit MFA on sign-in</span>
+                <Switch
+                  checked={delegateForm.mfaEnabled}
+                  onCheckedChange={(mfaEnabled) => setDelegateForm({ ...delegateForm, mfaEnabled })}
+                />
+              </label>
+            ) : null}
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setDelegateOpen(false);
+                  setEditingDelegate(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button type="submit">
+                {editingDelegate ? "Save Delegated Permissions" : "Create Delegated Login"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Sheet
         open={Boolean(selectedLog)}

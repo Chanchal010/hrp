@@ -3,6 +3,8 @@ import type {
   EmployeeRecord,
   LeaveTypeConfig,
   PermissionKey,
+  PlatformAuditLogEntry,
+  PlatformOwnerUser,
   RoleDefinition,
   RootMockDatabase,
   SalaryComponentDef,
@@ -482,6 +484,7 @@ export function buildNewCompanySlice(params: {
         passwordHashOrDemo: params.ownerPassword,
         role: "TenantOwner",
         scope: "ALL",
+        accessMode: "RoleDefault",
         mfaEnabled: false,
         isActive: true,
         tokenVersion: 1,
@@ -566,6 +569,8 @@ function buildTenantOne(): TenantDatabaseSlice {
       timezone: "Asia/Kolkata",
       fyStartMonth: 4,
       seatLimit: 500,
+      status: "Active",
+      planPePmRate: 29,
       createdAt: "2025-04-01",
     },
     hqName: "Salt Lake Sector V HQ",
@@ -1132,6 +1137,33 @@ function buildTenantOne(): TenantDatabaseSlice {
       isActive: true,
       tokenVersion: 1,
       lastLoginAt: "11 Dec 2026, 09:28 IST",
+    },
+    {
+      id: `${tid}-usr-delegate-ca`,
+      tenantId: tid,
+      employeeId: null,
+      email: "ca@servicedial.in",
+      empCode: null,
+      fullName: "Saurabh Sen (CA Delegate)",
+      passwordHashOrDemo: "demo1234",
+      role: "Employee",
+      scope: "ALL",
+      accessMode: "OwnerDelegated",
+      customPermissions: [
+        "employees:view",
+        "attendance:view",
+        "payroll:view_own",
+        "payroll:run",
+        "payroll:export",
+        "audit:view",
+      ],
+      delegatedByUserId: `${tid}-usr-owner`,
+      delegationNote: "Partial access granted by Tenant Owner for statutory audit & ECR exports",
+      delegationExpiresAt: "2027-03-31",
+      mfaEnabled: false,
+      isActive: true,
+      tokenVersion: 1,
+      lastLoginAt: "11 Dec 2026, 16:40 IST",
     },
   ];
 
@@ -1765,6 +1797,8 @@ function buildTenantTwo(): TenantDatabaseSlice {
       timezone: "Asia/Kolkata",
       fyStartMonth: 4,
       seatLimit: 100,
+      status: "Active",
+      planPePmRate: 35,
       createdAt: "2026-01-10",
     },
     hqName: "Salt Lake City Centre Store",
@@ -1940,11 +1974,54 @@ function buildTenantTwo(): TenantDatabaseSlice {
   return slice;
 }
 
+export function defaultPlatformOwners(): PlatformOwnerUser[] {
+  return [
+    {
+      id: "plat-owner-1",
+      email: "platform@servicedial.in",
+      fullName: "Chanchal Bag (Platform Owner)",
+      passwordHashOrDemo: "demo1234",
+      role: "PlatformOwner",
+      mfaEnabled: false,
+      isActive: true,
+      tokenVersion: 1,
+      createdByUserId: null,
+      createdAt: "2025-04-01",
+      lastLoginAt: "12 Dec 2026, 09:00 IST",
+    },
+  ];
+}
+
+export function defaultPlatformAuditLogs(): PlatformAuditLogEntry[] {
+  return [
+    {
+      id: "plat-aud-1",
+      timestamp: "12 Dec 2026, 09:05 IST",
+      actorUserId: "plat-owner-1",
+      actorName: "Chanchal Bag (Platform Owner)",
+      action: "PROVISION_TENANT",
+      target: "Hooghly Mart (tenant-hr-wb)",
+      details: "Activated workspace · 100 seats · ₹35 PEPM",
+    },
+    {
+      id: "plat-aud-2",
+      timestamp: "11 Dec 2026, 18:15 IST",
+      actorUserId: "plat-owner-1",
+      actorName: "Chanchal Bag (Platform Owner)",
+      action: "PLATFORM_HEALTH_CHECK",
+      target: "All Tenants (2 Active)",
+      details: "Verified multi-tenant RLS & statutory rule parity",
+    },
+  ];
+}
+
 export function createInitialSeedDatabase(): RootMockDatabase {
   const t1 = buildTenantOne();
   const t2 = buildTenantTwo();
   return {
-    version: 1,
+    version: 2,
+    platformOwners: defaultPlatformOwners(),
+    platformAuditLogs: defaultPlatformAuditLogs(),
     tenants: {
       [t1.company.id]: t1,
       [t2.company.id]: t2,
@@ -1963,13 +2040,34 @@ export function loadDatabase(): RootMockDatabase {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
       return seed;
     }
-    const parsed = JSON.parse(raw) as RootMockDatabase;
-    if (!parsed || parsed.version !== 1 || !parsed.tenants) {
+    const parsed = JSON.parse(raw) as Partial<RootMockDatabase>;
+    if (!parsed || !parsed.tenants || (parsed.version !== 1 && parsed.version !== 2)) {
       const seed = createInitialSeedDatabase();
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
       return seed;
     }
-    return parsed;
+    if (parsed.version === 1 || !parsed.platformOwners) {
+      const migratedTenants: Record<string, TenantDatabaseSlice> = {};
+      for (const [tid, slice] of Object.entries(parsed.tenants)) {
+        migratedTenants[tid] = {
+          ...slice,
+          company: {
+            ...slice.company,
+            status: slice.company.status ?? "Active",
+            planPePmRate: slice.company.planPePmRate ?? 29,
+          },
+        };
+      }
+      const upgraded: RootMockDatabase = {
+        version: 2,
+        platformOwners: defaultPlatformOwners(),
+        platformAuditLogs: defaultPlatformAuditLogs(),
+        tenants: migratedTenants,
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(upgraded));
+      return upgraded;
+    }
+    return parsed as RootMockDatabase;
   } catch {
     return createInitialSeedDatabase();
   }

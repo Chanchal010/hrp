@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock3,
+  Crown,
   Fingerprint,
   LayoutDashboard,
   LogOut,
@@ -48,10 +49,12 @@ import type { PermissionKey, RoleKey } from "@/types/hrms";
 
 const navItems: Array<{
   title: string;
-  url: "/" | "/employees" | "/attendance" | "/leave" | "/payroll" | "/settings";
+  url: "/platform" | "/" | "/employees" | "/attendance" | "/leave" | "/payroll" | "/settings";
   icon: typeof LayoutDashboard;
   requiredPerm?: PermissionKey;
+  platformOnly?: boolean;
 }> = [
+  { title: "Platform Control", url: "/platform", icon: Crown, platformOnly: true },
   { title: "Overview", url: "/", icon: LayoutDashboard },
   {
     title: "Employees & Org",
@@ -59,9 +62,24 @@ const navItems: Array<{
     icon: UsersRound,
     requiredPerm: "employees:view",
   },
-  { title: "Attendance & Shifts", url: "/attendance", icon: Clock3 },
-  { title: "Leave Management", url: "/leave", icon: CalendarDays },
-  { title: "Payroll & Payslips", url: "/payroll", icon: WalletCards },
+  {
+    title: "Attendance & Shifts",
+    url: "/attendance",
+    icon: Clock3,
+    requiredPerm: "attendance:view",
+  },
+  {
+    title: "Leave Management",
+    url: "/leave",
+    icon: CalendarDays,
+    requiredPerm: "leaves:apply",
+  },
+  {
+    title: "Payroll & Payslips",
+    url: "/payroll",
+    icon: WalletCards,
+    requiredPerm: "payroll:view_own",
+  },
   {
     title: "Access & Settings",
     url: "/settings",
@@ -71,6 +89,7 @@ const navItems: Array<{
 ];
 
 const pageTitles: Record<string, string> = {
+  "/platform": "Platform Owner Console",
   "/": "Overview",
   "/employees": "Employees & Org",
   "/attendance": "Attendance & Shifts",
@@ -91,6 +110,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const navigate = useNavigate();
   const {
+    isPlatformOwner,
     activeTenantId,
     companies,
     snapshot,
@@ -121,17 +141,23 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
   const punchedIn = Boolean(todayRec?.firstIn && !todayRec?.lastOut);
 
-  const visibleNav = navItems.filter(
-    (item) => !item.requiredPerm || hasPermission(item.requiredPerm),
-  );
+  const visibleNav = navItems.filter((item) => {
+    if (item.platformOnly && !isPlatformOwner) return false;
+    if (item.requiredPerm && !hasPermission(item.requiredPerm)) return false;
+    return true;
+  });
 
-  // Guard restricted routes when switching into Employee role preview
+  // Guard restricted routes when switching into restricted role or non-PlatformOwner
   useEffect(() => {
     const activeItem = navItems.find((i) => i.url === pathname);
+    if (activeItem?.platformOnly && !isPlatformOwner) {
+      void navigate({ to: "/" });
+      return;
+    }
     if (activeItem?.requiredPerm && snapshot && !hasPermission(activeItem.requiredPerm)) {
       void navigate({ to: "/" });
     }
-  }, [pathname, effectiveRole, snapshot, hasPermission, navigate]);
+  }, [pathname, effectiveRole, isPlatformOwner, snapshot, hasPermission, navigate]);
 
   const searchResults = query.trim()
     ? employees
@@ -321,7 +347,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </DropdownMenuTrigger>
             <DropdownMenuContent side="top" align="start" className="w-64 rounded-xl p-1.5">
               <DropdownMenuLabel className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                Isolated Company Tenants
+                {isPlatformOwner ? "All Client Companies" : "Your Company Workspaces"}
               </DropdownMenuLabel>
               {companies.map((c) => (
                 <DropdownMenuItem
@@ -331,19 +357,25 @@ export function AppShell({ children }: { children: ReactNode }) {
                 >
                   <span className="min-w-0 truncate">
                     <span className="block truncate text-xs font-semibold">{c.tradeName}</span>
-                    <span className="block text-[10px] text-muted-foreground">{c.state}</span>
+                    <span className="block text-[10px] text-muted-foreground">
+                      {c.state} · {c.status}
+                    </span>
                   </span>
                   {c.id === activeTenantId ? <Check className="h-4 w-4 text-primary" /> : null}
                 </DropdownMenuItem>
               ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onSelect={() => setCreateCompanyOpen(true)}
-                className="font-semibold text-primary"
-              >
-                <Plus />
-                Register New Company
-              </DropdownMenuItem>
+              {isPlatformOwner ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onSelect={() => setCreateCompanyOpen(true)}
+                    className="font-semibold text-primary"
+                  >
+                    <Plus />
+                    Register New Company
+                  </DropdownMenuItem>
+                </>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -559,8 +591,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                       {currentUser?.fullName ?? "Account"}
                     </span>
                     <span className="block text-[10px] font-normal text-muted-foreground">
-                      {effectiveRole}
-                      {viewRoleOverride ? " (Preview)" : ""}
+                      {isPlatformOwner
+                        ? viewRoleOverride
+                          ? `PlatformOwner -> ${viewRoleOverride}`
+                          : "PlatformOwner"
+                        : currentUser?.accessMode === "OwnerDelegated"
+                          ? "Owner Partial-Access"
+                          : `${effectiveRole}${viewRoleOverride ? " (Preview)" : ""}`}
                     </span>
                   </span>
                   <ChevronDown className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />
@@ -574,7 +611,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </span>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                {currentUser?.role === "TenantOwner" ? (
+                {isPlatformOwner || currentUser?.role === "TenantOwner" ? (
                   <>
                     <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-muted-foreground">
                       Simulate Role View
@@ -582,7 +619,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                     {ROLE_OPTIONS.map((r) => (
                       <DropdownMenuItem
                         key={r}
-                        onSelect={() => setViewRoleOverride(r === currentUser.role ? null : r)}
+                        onSelect={() =>
+                          setViewRoleOverride(
+                            !isPlatformOwner && r === currentUser?.role ? null : r,
+                          )
+                        }
                         className="flex items-center justify-between text-xs"
                       >
                         <span>{r}</span>
@@ -591,8 +632,22 @@ export function AppShell({ children }: { children: ReactNode }) {
                         ) : null}
                       </DropdownMenuItem>
                     ))}
+                    {isPlatformOwner && viewRoleOverride ? (
+                      <DropdownMenuItem
+                        onSelect={() => setViewRoleOverride(null)}
+                        className="text-xs font-semibold text-primary"
+                      >
+                        Reset to PlatformOwner
+                      </DropdownMenuItem>
+                    ) : null}
                     <DropdownMenuSeparator />
                   </>
+                ) : null}
+                {isPlatformOwner ? (
+                  <DropdownMenuItem onSelect={() => void navigate({ to: "/platform" })}>
+                    <Crown />
+                    Platform Control Console
+                  </DropdownMenuItem>
                 ) : null}
                 {hasPermission("settings:manage") ? (
                   <DropdownMenuItem onSelect={() => void navigate({ to: "/settings" })}>

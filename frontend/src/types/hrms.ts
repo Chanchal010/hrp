@@ -1,5 +1,9 @@
 export type RoleKey = "TenantOwner" | "HRAdmin" | "PayrollAdmin" | "DeptManager" | "Employee";
 
+export type PlatformRoleKey = "PlatformOwner";
+
+export type UserAccessMode = "RoleDefault" | "OwnerDelegated";
+
 export type DataScope = "ALL" | "DEPARTMENT_TREE" | "DIRECT_REPORTS" | "SELF";
 
 export type PermissionKey =
@@ -43,6 +47,8 @@ export interface TenantCompany {
   timezone: "Asia/Kolkata";
   fyStartMonth: 4;
   seatLimit: number;
+  status: "Active" | "Suspended";
+  planPePmRate: number;
   createdAt: string;
 }
 
@@ -107,10 +113,39 @@ export interface UserAccount {
   passwordHashOrDemo: string;
   role: RoleKey;
   scope: DataScope;
+  accessMode?: UserAccessMode;
+  customPermissions?: PermissionKey[];
+  delegatedByUserId?: string | null;
+  delegationNote?: string | null;
+  delegationExpiresAt?: string | null;
   mfaEnabled: boolean;
   isActive: boolean;
   tokenVersion: number;
   lastLoginAt: string | null;
+}
+
+export interface PlatformOwnerUser {
+  id: string;
+  email: string;
+  fullName: string;
+  passwordHashOrDemo: string;
+  role: PlatformRoleKey;
+  mfaEnabled: boolean;
+  isActive: boolean;
+  tokenVersion: number;
+  createdByUserId: string | null;
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+export interface PlatformAuditLogEntry {
+  id: string;
+  timestamp: string;
+  actorUserId: string;
+  actorName: string;
+  action: string;
+  target: string;
+  details: string;
 }
 
 export interface ActiveSessionRecord {
@@ -480,7 +515,7 @@ export interface AuditLogEntry {
   timestamp: string;
   actorUserId: string;
   actorName: string;
-  actorRole: RoleKey | "System";
+  actorRole: RoleKey | PlatformRoleKey | "System";
   module: "Auth" | "Org" | "Employees" | "Attendance" | "Leaves" | "Payroll" | "Settings";
   action: string;
   target: string;
@@ -519,5 +554,7 @@ export interface TenantDatabaseSlice {
 
 export interface RootMockDatabase {
   version: number;
+  platformOwners: PlatformOwnerUser[];
+  platformAuditLogs: PlatformAuditLogEntry[];
   tenants: Record<string, TenantDatabaseSlice>;
 }

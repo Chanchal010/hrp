@@ -14,7 +14,7 @@ import { toast } from "sonner";
 
 import { useSession } from "@/context/session-context";
 import { hrmsApi } from "@/services/hrms-api";
-import type { TenantCompany, UserAccount } from "@/types/hrms";
+import type { PlatformOwnerUser, TenantCompany, UserAccount } from "@/types/hrms";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,9 +27,21 @@ export const Route = createFileRoute("/login")({
 
 const DEMO_PERSONAS = [
   {
-    label: "Tenant Owner (ServiceDial)",
+    label: "PlatformOwner (SaaS Control)",
+    identifier: "platform@servicedial.in",
+    role: "All Companies",
+    tenantId: undefined as string | undefined,
+  },
+  {
+    label: "Company Owner (ServiceDial)",
     identifier: "chanchal@servicedial.in",
-    role: "Full Admin",
+    role: "1 TenantOwner",
+    tenantId: "tenant-sd-wb",
+  },
+  {
+    label: "CA Delegate (Partial Access)",
+    identifier: "ca@servicedial.in",
+    role: "Owner Delegated",
     tenantId: "tenant-sd-wb",
   },
   {
@@ -60,9 +72,9 @@ const DEMO_PERSONAS = [
 
 function LoginPage() {
   const navigate = useNavigate();
-  const { completeLogin, setCreateCompanyOpen } = useSession();
+  const { completeLogin, completePlatformLogin, setCreateCompanyOpen } = useSession();
 
-  const [identifier, setIdentifier] = useState("chanchal@servicedial.in");
+  const [identifier, setIdentifier] = useState("platform@servicedial.in");
   const [password, setPassword] = useState("demo1234");
   const [showPass, setShowPass] = useState(false);
   const [failedCount, setFailedCount] = useState(0);
@@ -73,6 +85,7 @@ function LoginPage() {
     user: UserAccount;
     company: TenantCompany;
   } | null>(null);
+  const [mfaPendingPlatform, setMfaPendingPlatform] = useState<PlatformOwnerUser | null>(null);
   const [otpCode, setOtpCode] = useState("");
   const [multiMatches, setMultiMatches] = useState<Array<{
     user: UserAccount;
@@ -86,12 +99,24 @@ function LoginPage() {
     setErrorMsg(null);
     setLoading(true);
     try {
-      const { matches } = await hrmsApi.login({
+      const { platformOwner, matches } = await hrmsApi.login({
         identifier: idValue,
         password: passValue,
         preferredTenantId,
       });
       setFailedCount(0);
+      if (platformOwner) {
+        if (platformOwner.mfaEnabled) {
+          setMfaPendingPlatform(platformOwner);
+          return;
+        }
+        completePlatformLogin(platformOwner);
+        toast.success("Signed in as PlatformOwner", {
+          description: `Welcome, ${platformOwner.fullName}`,
+        });
+        navigate({ to: "/platform" });
+        return;
+      }
       if (matches.length > 1) {
         setMultiMatches(matches);
         return;
@@ -103,7 +128,10 @@ function LoginPage() {
       }
       completeLogin(chosen.company.id, chosen.user);
       toast.success(`Signed in to ${chosen.company.tradeName}`, {
-        description: `Welcome back, ${chosen.user.fullName} (${chosen.user.role})`,
+        description:
+          chosen.user.accessMode === "OwnerDelegated"
+            ? `Welcome, ${chosen.user.fullName} (Owner Partial-Access Delegate)`
+            : `Welcome back, ${chosen.user.fullName} (${chosen.user.role})`,
       });
       navigate({ to: "/" });
     } catch (err) {
@@ -128,11 +156,19 @@ function LoginPage() {
 
   function handleVerifyMfa(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!mfaPending) return;
     if (otpCode.trim().length !== 6) {
       setErrorMsg("Enter a valid 6-digit authenticator code (demo: any 6 digits).");
       return;
     }
+    if (mfaPendingPlatform) {
+      completePlatformLogin(mfaPendingPlatform);
+      toast.success("Platform MFA verified", {
+        description: `Signed in as ${mfaPendingPlatform.fullName}`,
+      });
+      navigate({ to: "/platform" });
+      return;
+    }
+    if (!mfaPending) return;
     completeLogin(mfaPending.company.id, mfaPending.user);
     toast.success("MFA verified", {
       description: `Signed in as ${mfaPending.user.fullName}`,
@@ -190,7 +226,7 @@ function LoginPage() {
               ))}
             </div>
           </div>
-        ) : mfaPending ? (
+        ) : mfaPending || mfaPendingPlatform ? (
           <form onSubmit={handleVerifyMfa} className="space-y-4">
             <div className="flex items-center gap-3">
               <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary-soft text-primary">
@@ -199,7 +235,10 @@ function LoginPage() {
               <div>
                 <h1 className="text-lg font-bold">Two-Factor Verification</h1>
                 <p className="text-xs text-muted-foreground">
-                  TOTP required for {mfaPending.user.fullName} ({mfaPending.user.role})
+                  TOTP required for{" "}
+                  {mfaPendingPlatform
+                    ? `${mfaPendingPlatform.fullName} (PlatformOwner)`
+                    : `${mfaPending!.user.fullName} (${mfaPending!.user.role})`}
                 </p>
               </div>
             </div>
@@ -226,6 +265,7 @@ function LoginPage() {
                 variant="outline"
                 onClick={() => {
                   setMfaPending(null);
+                  setMfaPendingPlatform(null);
                   setOtpCode("");
                   setErrorMsg(null);
                 }}

@@ -37,6 +37,9 @@ import type {
   PayrollPeriodRun,
   PayrollVariableItem,
   PermissionKey,
+  PlatformAuditLogEntry,
+  PlatformOwnerUser,
+  PlatformRoleKey,
   RoleKey,
   SalaryStructureDef,
   ShiftDefinition,
@@ -46,8 +49,15 @@ import type {
   UserAccount,
 } from "@/types/hrms";
 
+export type ApiActor = {
+  id: string;
+  fullName: string;
+  role: RoleKey | PlatformRoleKey;
+};
+
 export const qk = {
   companies: ["companies"] as const,
+  platformOverview: ["platform", "overview"] as const,
   tenantSnapshot: (tenantId: string) => ["tenant", tenantId, "snapshot"] as const,
 };
 
@@ -65,9 +75,7 @@ function requireTenant(tenantId: string): {
 
 function appendAudit(
   slice: TenantDatabaseSlice,
-  actor:
-    | Pick<UserAccount, "id" | "fullName" | "role">
-    | { id: string; fullName: string; role: "System" },
+  actor: ApiActor | { id: string; fullName: string; role: "System" },
   module: AuditLogEntry["module"],
   action: string,
   target: string,
@@ -156,6 +164,21 @@ export const hrmsApi = {
     return Object.values(db.tenants).map((t) => t.company);
   },
 
+  async listCompaniesForSession(params: {
+    isPlatformOwner: boolean;
+    email?: string | null;
+  }): Promise<TenantCompany[]> {
+    const db = loadDatabase();
+    if (params.isPlatformOwner) {
+      return Object.values(db.tenants).map((t) => t.company);
+    }
+    const clean = params.email?.trim().toLowerCase();
+    if (!clean) return [];
+    return Object.values(db.tenants)
+      .filter((t) => t.users.some((u) => u.isActive && u.email.toLowerCase() === clean))
+      .map((t) => t.company);
+  },
+
   async getTenantSnapshot(tenantId: string): Promise<TenantDatabaseSlice> {
     const { slice } = requireTenant(tenantId);
     return slice;
@@ -166,12 +189,49 @@ export const hrmsApi = {
     password: string;
     preferredTenantId?: string;
   }): Promise<{
+    platformOwner: PlatformOwnerUser | null;
     matches: Array<{ user: UserAccount; company: TenantCompany }>;
   }> {
     const db = loadDatabase();
     const idClean = params.identifier.trim().toLowerCase();
-    const matches: Array<{ user: UserAccount; company: TenantCompany }> = [];
 
+    // 1. Check SaaS PlatformOwner accounts first (unless caller explicitly requested a client tenant)
+    if (!params.preferredTenantId) {
+      const pUser = db.platformOwners.find((p) => p.email.toLowerCase() === idClean);
+      if (pUser) {
+        if (!pUser.isActive) {
+          throw new Error("PlatformOwner operator account is suspended.");
+        }
+        if (pUser.passwordHashOrDemo !== params.password) {
+          db.platformAuditLogs.unshift({
+            id: `plat-aud-${Date.now()}`,
+            timestamp: nowIstTimestamp(),
+            actorUserId: pUser.id,
+            actorName: pUser.fullName,
+            action: "PLATFORM_LOGIN_FAIL",
+            target: pUser.email,
+            details: "Invalid password attempt on PlatformOwner console",
+          });
+          saveDatabase(db);
+          throw new Error("Invalid platform operator email or password.");
+        }
+        pUser.lastLoginAt = nowIstTimestamp();
+        db.platformAuditLogs.unshift({
+          id: `plat-aud-${Date.now()}`,
+          timestamp: nowIstTimestamp(),
+          actorUserId: pUser.id,
+          actorName: pUser.fullName,
+          action: "PLATFORM_LOGIN_SUCCESS",
+          target: pUser.email,
+          details: "Authenticated to Platform Control Console",
+        });
+        saveDatabase(db);
+        return { platformOwner: pUser, matches: [] };
+      }
+    }
+
+    // 2. Check isolated client company tenants
+    const matches: Array<{ user: UserAccount; company: TenantCompany }> = [];
     for (const slice of Object.values(db.tenants)) {
       if (params.preferredTenantId && slice.company.id !== params.preferredTenantId) {
         continue;
@@ -181,8 +241,21 @@ export const hrmsApi = {
           u.email.toLowerCase() === idClean || (u.empCode && u.empCode.toLowerCase() === idClean),
       );
       if (user) {
+        if (slice.company.status === "Suspended") {
+          throw new Error(
+            `Workspace '${slice.company.tradeName}' is suspended by ServiceDial Platform. Contact platform billing support.`,
+          );
+        }
         if (!user.isActive) {
           throw new Error("Account is suspended or employee has been marked Left/Inactive.");
+        }
+        if (user.accessMode === "OwnerDelegated" && user.delegationExpiresAt) {
+          const today = new Date().toISOString().slice(0, 10);
+          if (user.delegationExpiresAt < today) {
+            throw new Error(
+              `Delegated owner access expired on ${user.delegationExpiresAt}. Ask your Tenant Owner to renew it.`,
+            );
+          }
         }
         if (user.passwordHashOrDemo !== params.password) {
           appendAudit(
@@ -201,7 +274,9 @@ export const hrmsApi = {
           { id: user.id, fullName: user.fullName, role: user.role },
           "Auth",
           "LOGIN_SUCCESS",
-          `${user.email} (${user.role})`,
+          user.accessMode === "OwnerDelegated"
+            ? `${user.email} (Owner Partial-Access Delegate)`
+            : `${user.email} (${user.role})`,
         );
         matches.push({ user, company: slice.company });
       }
@@ -211,7 +286,147 @@ export const hrmsApi = {
       throw new Error("No active account matches that email or employee code.");
     }
     saveDatabase(db);
-    return { matches };
+    return { platformOwner: null, matches };
+  },
+
+  async listPlatformOverview(): Promise<{
+    platformOwners: PlatformOwnerUser[];
+    platformAuditLogs: PlatformAuditLogEntry[];
+    tenants: Array<{
+      company: TenantCompany;
+      tenantOwnerName: string;
+      tenantOwnerEmail: string;
+      activeEmployees: number;
+      totalUsers: number;
+      hrAdminCount: number;
+      delegateCount: number;
+      latestPayrollNet: number;
+      pendingLeaves: number;
+    }>;
+  }> {
+    const db = loadDatabase();
+    const tenants = Object.values(db.tenants).map((slice) => {
+      const owner = slice.users.find((u) => u.role === "TenantOwner");
+      const latestRun = slice.payrollRuns[slice.payrollRuns.length - 1];
+      return {
+        company: slice.company,
+        tenantOwnerName: owner?.fullName ?? "Unassigned",
+        tenantOwnerEmail: owner?.email ?? "—",
+        activeEmployees: slice.employees.filter((e) => e.status !== "Left").length,
+        totalUsers: slice.users.length,
+        hrAdminCount: slice.users.filter((u) => u.role === "HRAdmin" && u.isActive).length,
+        delegateCount: slice.users.filter((u) => u.accessMode === "OwnerDelegated" && u.isActive)
+          .length,
+        latestPayrollNet: latestRun
+          ? latestRun.payslips.reduce((sum, p) => sum + (p.withheld ? 0 : p.netPay), 0)
+          : 0,
+        pendingLeaves: slice.leaveApplications.filter((l) => l.status === "Pending").length,
+      };
+    });
+    return {
+      platformOwners: db.platformOwners,
+      platformAuditLogs: db.platformAuditLogs,
+      tenants,
+    };
+  },
+
+  async createPlatformOwner(
+    actor: ApiActor,
+    input: { fullName: string; email: string; password: string; mfaEnabled?: boolean },
+  ): Promise<PlatformOwnerUser> {
+    if (actor.role !== "PlatformOwner") {
+      throw new Error("Only a PlatformOwner can create another PlatformOwner.");
+    }
+    const db = loadDatabase();
+    const cleanEmail = input.email.trim().toLowerCase();
+    if (!cleanEmail.includes("@")) {
+      throw new Error("Enter a valid operator email address.");
+    }
+    if (db.platformOwners.some((p) => p.email.toLowerCase() === cleanEmail)) {
+      throw new Error(`PlatformOwner '${cleanEmail}' already exists.`);
+    }
+    const created: PlatformOwnerUser = {
+      id: `plat-owner-${Date.now()}`,
+      email: cleanEmail,
+      fullName: input.fullName.trim(),
+      passwordHashOrDemo: input.password || "demo1234",
+      role: "PlatformOwner",
+      mfaEnabled: Boolean(input.mfaEnabled),
+      isActive: true,
+      tokenVersion: 1,
+      createdByUserId: actor.id,
+      createdAt: new Date().toISOString().slice(0, 10),
+      lastLoginAt: null,
+    };
+    db.platformOwners.push(created);
+    db.platformAuditLogs.unshift({
+      id: `plat-aud-${Date.now()}`,
+      timestamp: nowIstTimestamp(),
+      actorUserId: actor.id,
+      actorName: actor.fullName,
+      action: "CREATE_PLATFORM_OWNER",
+      target: `${created.fullName} (${created.email})`,
+      details: `Provisioned peer PlatformOwner (MFA: ${created.mfaEnabled ? "ON" : "OFF"})`,
+    });
+    saveDatabase(db);
+    return created;
+  },
+
+  async updatePlatformOwner(
+    actor: ApiActor,
+    targetId: string,
+    patch: { isActive?: boolean; mfaEnabled?: boolean; revokeSessions?: boolean },
+  ): Promise<PlatformOwnerUser> {
+    if (actor.role !== "PlatformOwner") {
+      throw new Error("Only a PlatformOwner can manage PlatformOwner operators.");
+    }
+    const db = loadDatabase();
+    const target = db.platformOwners.find((p) => p.id === targetId);
+    if (!target) throw new Error("PlatformOwner not found.");
+    if (target.id === actor.id && patch.isActive === false) {
+      throw new Error("You cannot suspend your own active PlatformOwner account.");
+    }
+    if (patch.isActive !== undefined) target.isActive = patch.isActive;
+    if (patch.mfaEnabled !== undefined) target.mfaEnabled = patch.mfaEnabled;
+    if (patch.revokeSessions) target.tokenVersion += 1;
+    db.platformAuditLogs.unshift({
+      id: `plat-aud-${Date.now()}`,
+      timestamp: nowIstTimestamp(),
+      actorUserId: actor.id,
+      actorName: actor.fullName,
+      action: "UPDATE_PLATFORM_OWNER",
+      target: `${target.fullName} (${target.email})`,
+      details: JSON.stringify(patch),
+    });
+    saveDatabase(db);
+    return target;
+  },
+
+  async updateTenantPlatformPlan(
+    actor: ApiActor,
+    tenantId: string,
+    patch: { status?: "Active" | "Suspended"; seatLimit?: number; planPePmRate?: number },
+  ): Promise<TenantCompany> {
+    if (actor.role !== "PlatformOwner") {
+      throw new Error("Only a PlatformOwner can change tenant billing plan or suspension status.");
+    }
+    const { db, slice } = requireTenant(tenantId);
+    if (patch.status !== undefined) slice.company.status = patch.status;
+    if (patch.seatLimit !== undefined) slice.company.seatLimit = Math.max(10, patch.seatLimit);
+    if (patch.planPePmRate !== undefined) {
+      slice.company.planPePmRate = Math.max(0, patch.planPePmRate);
+    }
+    db.platformAuditLogs.unshift({
+      id: `plat-aud-${Date.now()}`,
+      timestamp: nowIstTimestamp(),
+      actorUserId: actor.id,
+      actorName: actor.fullName,
+      action: "UPDATE_TENANT_SUBSCRIPTION",
+      target: `${slice.company.tradeName} (${slice.company.id})`,
+      details: `Status=${slice.company.status}, Seats=${slice.company.seatLimit}, PEPM=₹${slice.company.planPePmRate}`,
+    });
+    saveDatabase(db);
+    return slice.company;
   },
 
   async createCompany(input: CreateCompanyInput): Promise<{
@@ -238,6 +453,8 @@ export const hrmsApi = {
       timezone: "Asia/Kolkata",
       fyStartMonth: 4,
       seatLimit: 500,
+      status: "Active",
+      planPePmRate: 29,
       createdAt: new Date().toISOString().slice(0, 10),
     };
     const slice = buildNewCompanySlice({
@@ -251,6 +468,15 @@ export const hrmsApi = {
       ownerPassword: input.ownerPassword,
     });
     db.tenants[tid] = slice;
+    db.platformAuditLogs.unshift({
+      id: `plat-aud-${Date.now()}`,
+      timestamp: nowIstTimestamp(),
+      actorUserId: "plat-owner-1",
+      actorName: "Platform Provisioning",
+      action: "CREATE_COMPANY",
+      target: `${company.tradeName} (${company.state})`,
+      details: `Owner: ${input.ownerEmail} · 500 seats · ₹29 PEPM`,
+    });
     saveDatabase(db);
     return { company, ownerUser: slice.users[0]! };
   },
@@ -411,6 +637,11 @@ export const hrmsApi = {
     if (slice.employees.some((e) => e.email.toLowerCase() === input.email.toLowerCase())) {
       throw new Error(
         `An employee with email '${input.email}' already exists in ${slice.company.tradeName}.`,
+      );
+    }
+    if (input.createLoginAccount && input.loginRole === "TenantOwner") {
+      throw new Error(
+        "Each company can have only ONE primary TenantOwner. Assign HRAdmin / PayrollAdmin / DeptManager / Employee, or use Owner Partial-Access Delegation in Settings.",
       );
     }
     if (
@@ -1558,11 +1789,15 @@ export const hrmsApi = {
 
   async updateUserAccountAccess(
     tenantId: string,
-    actor: UserAccount,
+    actor: ApiActor,
     targetUserId: string,
     patch: {
       role?: RoleKey;
       scope?: DataScope;
+      accessMode?: "RoleDefault" | "OwnerDelegated";
+      customPermissions?: PermissionKey[];
+      delegationNote?: string | null;
+      delegationExpiresAt?: string | null;
       mfaEnabled?: boolean;
       isActive?: boolean;
       revokeSessions?: boolean;
@@ -1571,15 +1806,34 @@ export const hrmsApi = {
     const { db, slice } = requireTenant(tenantId);
     const u = slice.users.find((usr) => usr.id === targetUserId);
     if (!u) throw new Error("User account not found.");
+    if (patch.role === "TenantOwner" && u.role !== "TenantOwner") {
+      const existingOwner = slice.users.find(
+        (usr) => usr.role === "TenantOwner" && usr.id !== targetUserId,
+      );
+      if (existingOwner) {
+        throw new Error(
+          `Company already has its single TenantOwner (${existingOwner.fullName}). Grant Owner Partial Access instead of adding a 2nd TenantOwner.`,
+        );
+      }
+    }
+    if (u.role === "TenantOwner" && patch.role && patch.role !== "TenantOwner") {
+      throw new Error("A company must retain its primary TenantOwner account.");
+    }
     const before = {
       role: u.role,
       scope: u.scope,
+      accessMode: u.accessMode ?? "RoleDefault",
+      customPermissions: u.customPermissions ?? [],
       mfaEnabled: u.mfaEnabled,
       isActive: u.isActive,
       tokenVersion: u.tokenVersion,
     };
     if (patch.role !== undefined) u.role = patch.role;
     if (patch.scope !== undefined) u.scope = patch.scope;
+    if (patch.accessMode !== undefined) u.accessMode = patch.accessMode;
+    if (patch.customPermissions !== undefined) u.customPermissions = patch.customPermissions;
+    if (patch.delegationNote !== undefined) u.delegationNote = patch.delegationNote;
+    if (patch.delegationExpiresAt !== undefined) u.delegationExpiresAt = patch.delegationExpiresAt;
     if (patch.mfaEnabled !== undefined) u.mfaEnabled = patch.mfaEnabled;
     if (patch.isActive !== undefined) u.isActive = patch.isActive;
     if (patch.revokeSessions) {
@@ -1597,6 +1851,73 @@ export const hrmsApi = {
     );
     saveDatabase(db);
     return u;
+  },
+
+  async createDelegatedOwnerAccess(
+    tenantId: string,
+    actor: ApiActor,
+    input: {
+      fullName: string;
+      email: string;
+      password: string;
+      scope: DataScope;
+      customPermissions: PermissionKey[];
+      delegationNote: string;
+      delegationExpiresAt: string | null;
+      mfaEnabled?: boolean;
+    },
+  ): Promise<UserAccount> {
+    if (actor.role !== "TenantOwner" && actor.role !== "PlatformOwner") {
+      throw new Error("Only the TenantOwner can grant partial owner access to another email.");
+    }
+    if (input.customPermissions.length === 0) {
+      throw new Error("Select at least one feature permission to delegate.");
+    }
+    const { db, slice } = requireTenant(tenantId);
+    const cleanEmail = input.email.trim().toLowerCase();
+    if (!cleanEmail.includes("@")) {
+      throw new Error("Enter a valid email address for delegated access.");
+    }
+    if (slice.users.some((u) => u.email.toLowerCase() === cleanEmail)) {
+      throw new Error(`An account with '${cleanEmail}' already exists in this company.`);
+    }
+    const delegated: UserAccount = {
+      id: `${tenantId}-usr-del-${Date.now()}`,
+      tenantId,
+      employeeId: null,
+      email: cleanEmail,
+      empCode: null,
+      fullName: input.fullName.trim(),
+      passwordHashOrDemo: input.password || "demo1234",
+      role: "Employee",
+      scope: input.scope,
+      accessMode: "OwnerDelegated",
+      customPermissions: [...input.customPermissions],
+      delegatedByUserId: actor.id,
+      delegationNote:
+        input.delegationNote.trim() || "Delegated partial feature access by Tenant Owner",
+      delegationExpiresAt: input.delegationExpiresAt || null,
+      mfaEnabled: Boolean(input.mfaEnabled),
+      isActive: true,
+      tokenVersion: 1,
+      lastLoginAt: null,
+    };
+    slice.users.unshift(delegated);
+    appendAudit(
+      slice,
+      actor,
+      "Settings",
+      "GRANT_OWNER_PARTIAL_ACCESS",
+      `${delegated.fullName} (${delegated.email})`,
+      null,
+      {
+        scope: delegated.scope,
+        customPermissions: delegated.customPermissions,
+        expiresAt: delegated.delegationExpiresAt,
+      },
+    );
+    saveDatabase(db);
+    return delegated;
   },
 
   async revokeSession(tenantId: string, actor: UserAccount, sessionId: string): Promise<void> {

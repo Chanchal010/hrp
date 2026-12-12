@@ -11,8 +11,8 @@
   * Route-level lazy loading (`lazyRouteComponent` or dynamic imports) keeps initial JS bundle slim.
   * Every table uses pagination (`10 / 25` rows/page) + memoized search/filters so rendering 1,000 employees stays smooth on budget Android/laptop clients.
 * **State Architecture (3 Clean Tiers):**
-  1. **Session & Tenant Context (`SessionProvider`):** Holds `currentUser`, `activeTenantId`, `activeRole`, `effectivePermissions`, `login()`, `logout()`, `switchTenant()`.
-  2. **Server-Ready Query State (`TanStack Query` + `hrmsApi`):** All domain collections (`companies`, `locations`, `departments`, `holidays`, `employees`, `shifts`, `attendance`, `biometricDevices`, `leaveTypes`, `leaveRequests`, `leaveLedger`, `salaryStructures`, `payrollRuns`, `userAccounts`, `auditLogs`) live inside `hrmsApi` backed by an isolated `MockTenantStore` persisted in `localStorage` (`servicedial_hrms_v1`), keyed strictly by `tenantId`.
+  1. **Session & Tenant Context (`SessionProvider`):** Holds `isPlatformOwner`, `platformUser`, `currentUser`, `activeTenantId`, `effectiveRole`, `hasPermission()`, `login()`, `completePlatformLogin()`, `logout()`, `switchTenant()`. Sidebar tenant switcher only shows companies accessible to the signed-in user (all companies for `PlatformOwner`, strictly member companies for client users).
+  2. **Server-Ready Query State (`TanStack Query` + `hrmsApi`):** All domain collections (`platformOwners`, `platformAuditLogs`, `companies`, `locations`, `departments`, `holidays`, `employees`, `shifts`, `attendance`, `biometricDevices`, `leaveTypes`, `leaveRequests`, `leaveLedger`, `salaryStructures`, `payrollRuns`, `userAccounts`, `auditLogs`) live inside `hrmsApi` backed by an isolated `MockTenantStore` persisted in `localStorage` (`servicedial_hrms_db_v1`, schema `version: 2`), keyed strictly by `tenantId`.
   3. **Local UI State:** Dialog open/close, active tabs, filter dropdowns, wizard steps (`useState` / `react-hook-form`).
 
 ---
@@ -27,16 +27,20 @@
 | **Log / Process Attendance (`Phase 3`)** | Checks employee's assigned Location Geofence `(lat, lon, radius)` + assigned Shift Window (including overnight `start > end` attribution to `shift_start.date()`) + active Holiday Calendar (halving thresholds on `Half-Day` holidays). Quarantine punch mapping -> resolves raw biometric `enrollId` to Employee -> recalculates daily status + OT hours -> feeds Payroll Step 1 `payment_days` & Step 2 `overtimeHours`. |
 | **Apply / Approve Leave (`Phase 4`)** | Checks Payroll Lock first (blocks LWP/backdated changes on locked cycles!). Computes `netDays` by expanding `[from, to]`, reading employee's Holiday Calendar (`Location -> Dept -> Company`), applying `Half-Day` or `Sandwich Rule`, previews **FIFO Carry-Forward bucket split**. On `Approve`: posts signed entry to immutable `LeaveLedger`, updates `Attendance` (`On Leave` / `Half Day`), updates Payroll `lwpDays`. |
 | **Run & Lock Payroll (`Phase 5`)** | Reads `Active/Notice` employees (`DOJ <= cycleEnd`, `relievingDate >= cycleStart`), pulls real `Attendance` (`absent`, `unmarked`, `half-absent`, `approvedOT`), pulls `Leave` (`LWP/PPL`, `Encashment`), applies Structure + AST Formula + `50% Wage Check` + `EPF` + `ESIC` + `WB Oct 2026 PT` + `WB LWF (Jun/Dec)` + `TDS Smoothing`. **On Lock:** freezes snapshot, blocks edits to Attendance/OT/Leaves for that cycle, enables Bank/ECR/Payslip downloads & Employee self-service payslip view, logs `LOCK_PAYROLL`. |
-| **Manage Users / RBAC (`Phase 6`)** | Shows every Employee's auto-created `UserAccount`. Disabling role or revoking sessions updates `SessionContext`/access immediately and writes to Audit Log. |
+| **Manage Users / RBAC (`Phase 6`)** | Shows every Employee's auto-created `UserAccount` + Owner Partial-Access Delegates. Enforces strict `1 TenantOwner per company` while allowing multiple `HRAdmin`/`PayrollAdmin`/`DeptManager`/`Employee` accounts. Disabling role, editing `customPermissions`, or revoking sessions updates access immediately and writes to Audit Log. |
+| **PlatformOwner Console (`Phase 8`)** | Authenticated `PlatformOwner` signs into `/platform`, views all client companies, active seats, PEPM billing (`MRR`), toggles `Active / Suspended` (blocking client login when suspended), creates peer `PlatformOwner` accounts, or clicks `Inspect` to enter any client workspace without appearing in that client's user directory. |
 | **Overview Dashboard (`Phase 7`)** | Computes live counts directly from current Tenant's Employees, today's Attendance, Pending Leave/OT Approvals, Biometric Quarantine queue, 50% Wage Compliance exceptions, and current Payroll Run net total—filtered dynamically by `Admin/HR/Manager/Employee` permissions! |
 
 ---
 
 ## 3. Detailed UI & Route Specification (Phase-by-Phase Blueprint)
 
-### Auth Entry (`/login`)
-* Email/Emp Code + Password + Show/Hide + Demo Quick Login Buttons (1-click sign-in as `Tenant Admin`, `HR Manager`, `Payroll Admin`, or an auto-created `Employee` e.g. `aarav@servicedial.in` so multi-role & self-service isolation can be tested immediately!)
-* Multi-Company Tenant Picker when user belongs to ≥2 companies + Rate-Limit lock state + MFA 6-digit TOTP verification modal when MFA is enabled on that user.
+### Auth Entry (`/login`) & Vendor Console (`/platform`)
+* **Auth Entry (`/login`):** Email/Emp Code + Password + Show/Hide + 1-Click Test Personas (`PlatformOwner`, `Company Owner`, `CA Delegate (Owner Partial-Access)`, `HR Admin` with MFA, `Dept Manager`, `Employee Self-Service`, and `Company 2` isolated tenant) + Multi-Company Tenant Picker + Rate-Limit lockout + MFA TOTP modal for both client users and `PlatformOwner`.
+* **PlatformOwner Console (`/platform` — PlatformOwner Only):**
+  1. `Client Companies`: Searchable directory showing each client's statutory PAN/EPF, single `TenantOwner`, active seat usage, `HRAdmin` & `OwnerDelegated` counts, PEPM rate, `Active / Suspended` status, `Edit Plan` modal, `Suspend / Activate`, `+ Provision Client Company`, and `Inspect` action into that client's workspace.
+  2. `PlatformOwners`: Lists all vendor operators + `+ Create PlatformOwner` modal + `MFA`, `Active`, and `Revoke Sessions` controls (self-suspension blocked).
+  3. `Platform Audit`: Logs `CREATE_PLATFORM_OWNER`, `UPDATE_TENANT_SUBSCRIPTION`, `CREATE_COMPANY`, and `PLATFORM_LOGIN_SUCCESS`.
 
 ### Module 1 & 2: Company/Org (`/employees` Tabs + Company Onboarding Modal)
 * **Top Company Switcher & `+ New Company` Wizard:** Create isolated MSME tenant (Legal Name, State e.g. `West Bengal`, PAN, EPF/ESIC/PT codes, Initial Branch HQ + Geofence coords).
@@ -65,9 +69,9 @@
 5. `Exit FnF & Gratuity`: Relieved/Notice Employee selector -> **1-Yr FTE vs 5-Yr Permanent Gratuity (`15/26`)** + Leave Encashment + Unpaid Days + Notice Pay + Net Settlement.
 
 ### Module 6: Access & Settings (`/settings` Tabs)
-1. `Company & Statutory Profile`
-2. `Users & RBAC Matrix` (lists every auto-provisioned employee account, reset password/MFA/revoke sessions, toggle permissions per role)
-3. `My Security & Active Sessions`
+1. `User Accounts & RBAC`: Lists all provisioned employees + admin accounts (`1 / 1 Unique Owner` badge on `TenantOwner`, multiple allowed for `HRAdmin`, `PayrollAdmin`, `DeptManager`, `Employee`) + **`Grant Owner Partial Access`** modal & inline **`Edit Features`** modal for `OwnerDelegated` logins (`email + password + customPermissions[] + optional expiry`), plus RBAC Role Matrix.
+2. `Company & Statutory IDs`
+3. `Sessions`
 4. `180-Day Audit Logs` (filterable by module/actor/action + `Before/After JSON Diff` drawer + CSV export).
 
 ---
@@ -81,3 +85,4 @@
 * **Phase 5:** 4-Step Payroll Wizard, 50% Wage Rule Add-Back, Date-versioned WB PT (Oct 2026 + Legacy), EPF/ESIC/LWF, New vs Old Tax YTD TDS smoothing, Typst-matching Payslip Modal, Bank NEFT/EPFO ECR exports, and Exit FnF Gratuity (`1-Yr FTE` / `5-Yr Perm`).
 * **Phase 6:** Access & Settings (Provisioned Employee User Accounts management, RBAC Matrix, Session Token Revocation, 180-Day CERT-In Audit Log with JSON Before/After Diff viewer).
 * **Phase 7:** Live Computed Relational Overview Dashboard + Dedicated Employee Self-Service View + Vendor Code-Splitting.
+* **Phase 8:** Added `PlatformOwner` vendor console (`/platform`) with peer `PlatformOwner` creation & tenant PEPM/suspension management, strict `listCompaniesForSession` client tenant isolation, `1 TenantOwner per company` uniqueness guard, and `OwnerDelegated` custom feature-level partial access grants.

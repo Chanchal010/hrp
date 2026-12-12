@@ -705,3 +705,47 @@ export function roleHasPermission(
   if (!role || !role.enabled) return false;
   return role.permissions.includes(permission);
 }
+
+/** Resolve effective permissions for either a standard role user or an Owner Partial-Access Delegate. */
+export function userHasEffectivePermission(params: {
+  roles: RoleDefinition[];
+  roleKey: RoleKey;
+  user?: {
+    role: RoleKey;
+    accessMode?: "RoleDefault" | "OwnerDelegated";
+    customPermissions?: PermissionKey[];
+    delegationExpiresAt?: string | null;
+    isActive: boolean;
+  } | null;
+  viewRoleOverride?: RoleKey | null;
+  isPlatformOwner?: boolean;
+  permission: PermissionKey;
+  todayIso?: string;
+}): boolean {
+  if (params.isPlatformOwner) {
+    // PlatformOwner holds full permissions unless explicitly previewing a tenant role
+    if (params.viewRoleOverride) {
+      return roleHasPermission(params.roles, params.viewRoleOverride, params.permission);
+    }
+    return true;
+  }
+
+  // When TenantOwner simulates another role view, evaluate that simulated role matrix
+  if (params.viewRoleOverride) {
+    return roleHasPermission(params.roles, params.viewRoleOverride, params.permission);
+  }
+
+  const usr = params.user;
+  if (usr) {
+    if (!usr.isActive) return false;
+    if (usr.accessMode === "OwnerDelegated") {
+      const today = params.todayIso ?? new Date().toISOString().slice(0, 10);
+      if (usr.delegationExpiresAt && usr.delegationExpiresAt < today) {
+        return false;
+      }
+      return Boolean(usr.customPermissions?.includes(params.permission));
+    }
+  }
+
+  return roleHasPermission(params.roles, params.roleKey, params.permission);
+}
