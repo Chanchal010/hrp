@@ -6,6 +6,7 @@ import {
   Building2,
   Crown,
   FileClock,
+  Info,
   KeyRound,
   PauseCircle,
   PlayCircle,
@@ -13,10 +14,12 @@ import {
   ShieldCheck,
   UserPlus,
   UsersRound,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { MetricCard, PageHeader, SectionTitle } from "@/components/hr/shared";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -50,7 +53,14 @@ export const Route = createFileRoute("/platform")({
 function PlatformConsolePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { isPlatformOwner, platformUser, setCreateCompanyOpen, switchTenant } = useSession();
+  const {
+    isPlatformOwner,
+    platformUser,
+    inspectedTenantId,
+    setCreateCompanyOpen,
+    inspectCompany,
+    exitInspection,
+  } = useSession();
 
   const overviewQuery = useQuery({
     queryKey: qk.platformOverview,
@@ -111,7 +121,7 @@ function PlatformConsolePage() {
   }
 
   async function handleInspectWorkspace(tenantId: string) {
-    await switchTenant(tenantId);
+    await inspectCompany(tenantId);
     await navigate({ to: "/" });
   }
 
@@ -187,6 +197,34 @@ function PlatformConsolePage() {
         }
       />
 
+      <Alert className="border-primary/25 bg-primary-soft/40">
+        <Info className="h-4 w-4 text-primary" />
+        <AlertTitle className="text-sm font-bold">
+          {inspectedTenantId
+            ? `LIVE Inspection Active: ${tenants.find((t) => t.company.id === inspectedTenantId)?.company.tradeName ?? inspectedTenantId}`
+            : "Attention — Client Workspace Inspection Policy"}
+        </AlertTitle>
+        <AlertDescription className="mt-1 flex flex-col gap-2 text-xs sm:flex-row sm:items-center sm:justify-between">
+          <span>
+            {inspectedTenantId
+              ? "Sidebar client modules (Overview, Employees, Attendance, Leave, Payroll, Settings) are unlocked in safe Read-Only Support View. Client payroll execution stays protected."
+              : "For operational safety, sidebar modules remain hidden until you click Inspect on a client company below. Client payroll execution stays disabled during PlatformOwner inspection."}
+          </span>
+          {inspectedTenantId ? (
+            <div className="flex shrink-0 gap-2">
+              <Button size="sm" variant="outline" onClick={() => exitInspection()}>
+                <X className="h-3.5 w-3.5" />
+                Exit Live
+              </Button>
+              <Button size="sm" onClick={() => void navigate({ to: "/" })}>
+                Go to Live Overview
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          ) : null}
+        </AlertDescription>
+      </Alert>
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard
           label="Client Companies"
@@ -247,88 +285,121 @@ function PlatformConsolePage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredTenants.map((t) => (
-                  <TableRow key={t.company.id}>
-                    <TableCell>
-                      <p className="font-semibold text-foreground">{t.company.tradeName}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {t.company.legalName} · {t.company.state}
-                      </p>
-                      <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                        PAN: {t.company.pan} · EPF: {t.company.epfCode}
-                      </p>
-                    </TableCell>
-                    <TableCell>
-                      <p className="text-xs font-semibold">{t.tenantOwnerName}</p>
-                      <p className="font-mono text-[11px] text-muted-foreground">
-                        {t.tenantOwnerEmail}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-muted-foreground">
-                        {t.hrAdminCount} HR · {t.delegateCount} Owner Delegates · {t.totalUsers}{" "}
-                        total logins
-                      </p>
-                    </TableCell>
-                    <TableCell>
-                      <p className="font-semibold">
-                        {t.activeEmployees} / {t.company.seatLimit}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        Est. Payroll: {formatINR(t.latestPayrollNet)}
-                      </p>
-                    </TableCell>
-                    <TableCell>
-                      <p className="font-semibold">₹{t.company.planPePmRate} / emp</p>
-                      <p className="text-[11px] text-muted-foreground">
-                        MRR: {formatINR(t.activeEmployees * t.company.planPePmRate)}
-                      </p>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={t.company.status === "Active" ? "success" : "destructive"}>
-                        {t.company.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex flex-wrap justify-end gap-1.5">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setEditingCompanyId(t.company.id);
-                            setPlanForm({
-                              seatLimit: String(t.company.seatLimit),
-                              planPePmRate: String(t.company.planPePmRate),
-                            });
-                          }}
-                        >
-                          Edit Plan
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            void handleToggleCompanyStatus(t.company.id, t.company.status)
-                          }
-                        >
-                          {t.company.status === "Active" ? (
+                {filteredTenants.map((t) => {
+                  const isLive = t.company.id === inspectedTenantId;
+                  return (
+                    <TableRow
+                      key={t.company.id}
+                      className={isLive ? "bg-success-soft/25" : undefined}
+                    >
+                      <TableCell>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-semibold text-foreground">{t.company.tradeName}</p>
+                          {isLive ? (
+                            <Badge variant="success" className="gap-1.5 text-[10px]">
+                              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-success" />
+                              LIVE
+                            </Badge>
+                          ) : null}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {t.company.legalName} · {t.company.state}
+                        </p>
+                        <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                          PAN: {t.company.pan} · EPF: {t.company.epfCode}
+                        </p>
+                      </TableCell>
+                      <TableCell>
+                        <p className="text-xs font-semibold">{t.tenantOwnerName}</p>
+                        <p className="font-mono text-[11px] text-muted-foreground">
+                          {t.tenantOwnerEmail}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          {t.hrAdminCount} HR · {t.delegateCount} Owner Delegates · {t.totalUsers}{" "}
+                          total logins
+                        </p>
+                      </TableCell>
+                      <TableCell>
+                        <p className="font-semibold">
+                          {t.activeEmployees} / {t.company.seatLimit}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          Est. Payroll: {formatINR(t.latestPayrollNet)}
+                        </p>
+                      </TableCell>
+                      <TableCell>
+                        <p className="font-semibold">₹{t.company.planPePmRate} / emp</p>
+                        <p className="text-[11px] text-muted-foreground">
+                          MRR: {formatINR(t.activeEmployees * t.company.planPePmRate)}
+                        </p>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={t.company.status === "Active" ? "success" : "destructive"}>
+                          {t.company.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex flex-wrap justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setEditingCompanyId(t.company.id);
+                              setPlanForm({
+                                seatLimit: String(t.company.seatLimit),
+                                planPePmRate: String(t.company.planPePmRate),
+                              });
+                            }}
+                          >
+                            Edit Plan
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              void handleToggleCompanyStatus(t.company.id, t.company.status)
+                            }
+                          >
+                            {t.company.status === "Active" ? (
+                              <>
+                                <PauseCircle className="h-3.5 w-3.5" />
+                                Suspend
+                              </>
+                            ) : (
+                              <>
+                                <PlayCircle className="h-3.5 w-3.5" />
+                                Activate
+                              </>
+                            )}
+                          </Button>
+                          {isLive ? (
                             <>
-                              <PauseCircle className="h-3.5 w-3.5" />
-                              Suspend
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => void navigate({ to: "/" })}
+                              >
+                                Open Live
+                                <ArrowUpRight className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button size="sm" variant="ghost" onClick={() => exitInspection()}>
+                                Exit
+                              </Button>
                             </>
                           ) : (
-                            <>
-                              <PlayCircle className="h-3.5 w-3.5" />
-                              Activate
-                            </>
+                            <Button
+                              size="sm"
+                              onClick={() => void handleInspectWorkspace(t.company.id)}
+                            >
+                              Inspect
+                              <ArrowUpRight className="h-3.5 w-3.5" />
+                            </Button>
                           )}
-                        </Button>
-                        <Button size="sm" onClick={() => void handleInspectWorkspace(t.company.id)}>
-                          Inspect
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </Card>

@@ -17,7 +17,7 @@
 
 ## 2. Non-Negotiable PostgreSQL Multi-Tenant & Concurrency Rules
 1. **Two-Plane Tables (Platform Control vs. RLS Client Tenants):**
-   - `platform_owners` & `platform_audit_logs` live at the SaaS operator plane (no `tenant_id`, invisible to `hrms_app` client RLS queries, queried strictly by `PlatformOwner` endpoints with dedicated `platform_jwt` claims).
+   - `platform_owners` & `platform_audit_logs` live at the SaaS operator plane (no `tenant_id`, invisible to `hrms_app` client RLS queries, queried strictly by `PlatformOwner` endpoints with dedicated `platform_jwt` claims). Support inspection sets an explicit `X-Inspect-Tenant-Id` header/claim evaluated as **Read-Only Support Mode** on Payroll/Attendance/Leave write endpoints (`403 SUPPORT_READ_ONLY`).
    - `tenants(id, legal_name, trade_name, status, plan_pepm_rate, seat_limit, ...)` enforces suspension status at auth/middleware level (`403 TENANT_SUSPENDED`).
 2. **Single `TenantOwner` + Owner Partial-Access Delegation Constraints:**
    - Partial unique index on `tenant_memberships`:

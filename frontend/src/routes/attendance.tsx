@@ -89,7 +89,7 @@ function AttendancePage() {
   const allAttendance = snapshot?.attendance ?? [];
   const rawPunches = snapshot?.rawPunches ?? [];
 
-  const canMarkAttendance = hasPermission("attendance:approve");
+  const canMarkAttendance = !isPlatformOwner && hasPermission("attendance:approve");
   const canViewShiftsTab =
     isPlatformOwner ||
     hasPermission("attendance:approve") ||

@@ -41,8 +41,15 @@ import {
 } from "@/components/ui/table";
 
 export function StructuresTab() {
-  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } = useSession();
-  const canRun = hasPermission("payroll:run");
+  const {
+    activeTenantId,
+    snapshot,
+    currentUser,
+    isPlatformOwner,
+    hasPermission,
+    invalidateTenant,
+  } = useSession();
+  const canRun = !isPlatformOwner && hasPermission("payroll:run");
 
   const structures = snapshot?.salaryStructures ?? [];
   const components = snapshot?.salaryComponents ?? [];
@@ -281,12 +288,20 @@ export function StructuresTab() {
 }
 
 export function StatutoryTaxTab() {
-  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } = useSession();
-  const canReview = hasPermission("payroll:run");
+  const {
+    activeTenantId,
+    snapshot,
+    currentUser,
+    isPlatformOwner,
+    hasPermission,
+    invalidateTenant,
+  } = useSession();
+  const canViewAll = isPlatformOwner || hasPermission("payroll:run");
+  const canReview = !isPlatformOwner && hasPermission("payroll:run");
   const [wbPeriod, setWbPeriod] = useState<"OCT_2026" | "PRE_OCT_2026">("OCT_2026");
 
   const allDeclarations = snapshot?.taxDeclarations ?? [];
-  const declarations = canReview
+  const declarations = canViewAll
     ? allDeclarations
     : allDeclarations.filter((d) => d.employeeId === currentUser?.employeeId);
   const empMap = new Map((snapshot?.employees ?? []).map((e) => [e.id, e]));
@@ -459,8 +474,15 @@ export function StatutoryTaxTab() {
 }
 
 export function FnfGratuityTab() {
-  const { activeTenantId, snapshot, currentUser, hasPermission, invalidateTenant } = useSession();
-  const canLock = hasPermission("payroll:lock");
+  const {
+    activeTenantId,
+    snapshot,
+    currentUser,
+    isPlatformOwner,
+    hasPermission,
+    invalidateTenant,
+  } = useSession();
+  const canLock = !isPlatformOwner && hasPermission("payroll:lock");
 
   const employees = snapshot?.employees ?? [];
   const noticeOrActive = employees.filter((e) => e.status !== "Left");

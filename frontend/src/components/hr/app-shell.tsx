@@ -103,6 +103,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const {
     isPlatformOwner,
+    inspectedTenantId,
     activeTenantId,
     companies,
     snapshot,
@@ -113,6 +114,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     setDirectorySearch,
     setCreateCompanyOpen,
     switchTenant,
+    exitInspection,
     logout,
     invalidateTenant,
     resetDemoWorkspace,
@@ -132,14 +134,23 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
   const punchedIn = Boolean(todayRec?.firstIn && !todayRec?.lastOut);
 
+  const isInspectingClient = isPlatformOwner && Boolean(inspectedTenantId);
+
   const visibleNav = navItems.filter((item) => {
+    if (isPlatformOwner && !inspectedTenantId) {
+      return Boolean(item.platformOnly);
+    }
     if (item.platformOnly && !isPlatformOwner) return false;
     if (item.requiredPerm && !hasPermission(item.requiredPerm)) return false;
     return true;
   });
 
-  // Guard restricted routes when switching into restricted role or non-PlatformOwner
+  // Guard routes: non-inspecting PlatformOwner stays on /platform; client roles enforce perms
   useEffect(() => {
+    if (isPlatformOwner && !inspectedTenantId && pathname !== "/platform") {
+      void navigate({ to: "/platform" });
+      return;
+    }
     const activeItem = navItems.find((i) => i.url === pathname);
     if (activeItem?.platformOnly && !isPlatformOwner) {
       void navigate({ to: "/" });
@@ -148,7 +159,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (activeItem?.requiredPerm && snapshot && !hasPermission(activeItem.requiredPerm)) {
       void navigate({ to: "/" });
     }
-  }, [pathname, effectiveRole, isPlatformOwner, snapshot, hasPermission, navigate]);
+  }, [
+    pathname,
+    effectiveRole,
+    isPlatformOwner,
+    inspectedTenantId,
+    snapshot,
+    hasPermission,
+    navigate,
+  ]);
 
   const searchResults = query.trim()
     ? employees
@@ -213,7 +232,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }
 
-  const companyName = snapshot?.company.tradeName ?? "ServiceDial";
+  const companyName =
+    isPlatformOwner && !inspectedTenantId
+      ? "ServiceDial Platform"
+      : (snapshot?.company.tradeName ?? "ServiceDial");
   const activeSeats = employees.filter((e) => e.status !== "Left").length;
   const seatLimit = snapshot?.company.seatLimit ?? 500;
 
@@ -327,13 +349,29 @@ export function AppShell({ children }: { children: ReactNode }) {
                   collapsed && "lg:justify-center lg:bg-transparent lg:p-1",
                 )}
               >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-card text-primary shadow-card">
-                  <Building2 className="h-4 w-4" />
+                <span
+                  className={cn(
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-card shadow-card",
+                    isInspectingClient ? "text-success" : "text-primary",
+                  )}
+                >
+                  {isPlatformOwner && !inspectedTenantId ? (
+                    <Crown className="h-4 w-4" />
+                  ) : (
+                    <Building2 className="h-4 w-4" />
+                  )}
                 </span>
                 <div className={cn("min-w-0 flex-1", collapsed && "lg:hidden")}>
-                  <p className="truncate text-xs font-semibold text-foreground">{companyName}</p>
+                  <p className="flex items-center gap-1.5 truncate text-xs font-semibold text-foreground">
+                    {isInspectingClient ? (
+                      <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-success" />
+                    ) : null}
+                    <span className="truncate">{companyName}</span>
+                  </p>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    {activeSeats} / {seatLimit} seats · {snapshot?.company.state ?? "India"}
+                    {isPlatformOwner && !inspectedTenantId
+                      ? `${companies.length} client companies`
+                      : `${activeSeats} / ${seatLimit} seats · ${snapshot?.company.state ?? "India"}`}
                   </p>
                 </div>
                 <ChevronDown
@@ -365,6 +403,18 @@ export function AppShell({ children }: { children: ReactNode }) {
               ))}
               {isPlatformOwner ? (
                 <>
+                  {inspectedTenantId ? (
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        exitInspection();
+                        void navigate({ to: "/platform" });
+                      }}
+                      className="font-medium text-muted-foreground"
+                    >
+                      <X />
+                      Exit Live Inspection
+                    </DropdownMenuItem>
+                  ) : null}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onSelect={() => setCreateCompanyOpen(true)}
@@ -401,11 +451,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               {pageTitles[pathname] ?? "ServiceDial HRMS"}
             </p>
             <p className="hidden text-[11px] text-muted-foreground sm:block">
-              {companyName} · Friday, 11 December 2026
+              {isPlatformOwner && !inspectedTenantId
+                ? "SaaS Vendor Control Plane · Friday, 11 December 2026"
+                : `${companyName} · Friday, 11 December 2026`}
             </p>
           </div>
 
-          {hasPermission("employees:view") ? (
+          {hasPermission("employees:view") && (!isPlatformOwner || Boolean(inspectedTenantId)) ? (
             <div className="relative mx-auto hidden min-w-0 max-w-sm flex-1 md:block">
               <form onSubmit={submitSearch} className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -470,6 +522,24 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
 
           <div className="ml-auto flex items-center gap-2 md:ml-0">
+            {isInspectingClient ? (
+              <div className="flex items-center gap-1.5 rounded-full border border-success/40 bg-success-soft px-2.5 py-1 text-xs font-semibold text-success">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-success" />
+                <span className="hidden sm:inline">LIVE: {companyName}</span>
+                <span className="sm:hidden">LIVE</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exitInspection();
+                    void navigate({ to: "/platform" });
+                  }}
+                  className="ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-foreground hover:bg-background/80"
+                >
+                  Exit
+                </button>
+              </div>
+            ) : null}
+
             <Badge variant="secondary" className="hidden xl:inline-flex">
               {isPlatformOwner
                 ? "PlatformOwner"
@@ -496,62 +566,64 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Button>
             ) : null}
 
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="relative flex"
-                  aria-label="Notifications"
-                >
-                  <Bell />
-                  {totalNotifications > 0 ? (
-                    <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
-                      {totalNotifications}
-                    </span>
-                  ) : null}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-80 rounded-xl p-3">
-                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Tenant Action Center ({companyName})
-                </p>
-                <div className="mt-2.5 space-y-2 text-xs">
-                  {pendingLeaves > 0 ? (
-                    <Link
-                      to="/leave"
-                      className="flex items-center justify-between rounded-lg border p-2.5 hover:bg-muted"
-                    >
-                      <span>{pendingLeaves} pending leave approvals</span>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </Link>
-                  ) : null}
-                  {pendingOt > 0 ? (
-                    <Link
-                      to="/attendance"
-                      className="flex items-center justify-between rounded-lg border p-2.5 hover:bg-muted"
-                    >
-                      <span>{pendingOt} overtime requests awaiting review</span>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </Link>
-                  ) : null}
-                  {fiftyPercentExceptions > 0 ? (
-                    <Link
-                      to="/payroll"
-                      className="flex items-center justify-between rounded-lg border p-2.5 hover:bg-muted"
-                    >
-                      <span>{fiftyPercentExceptions} below 50% Wage Rule</span>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </Link>
-                  ) : null}
-                  {totalNotifications === 0 ? (
-                    <p className="py-4 text-center text-muted-foreground">
-                      All checks are clear for {companyName}.
-                    </p>
-                  ) : null}
-                </div>
-              </PopoverContent>
-            </Popover>
+            {!isPlatformOwner || Boolean(inspectedTenantId) ? (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="relative flex"
+                    aria-label="Notifications"
+                  >
+                    <Bell />
+                    {totalNotifications > 0 ? (
+                      <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
+                        {totalNotifications}
+                      </span>
+                    ) : null}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-80 rounded-xl p-3">
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Tenant Action Center ({companyName})
+                  </p>
+                  <div className="mt-2.5 space-y-2 text-xs">
+                    {pendingLeaves > 0 ? (
+                      <Link
+                        to="/leave"
+                        className="flex items-center justify-between rounded-lg border p-2.5 hover:bg-muted"
+                      >
+                        <span>{pendingLeaves} pending leave approvals</span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </Link>
+                    ) : null}
+                    {pendingOt > 0 ? (
+                      <Link
+                        to="/attendance"
+                        className="flex items-center justify-between rounded-lg border p-2.5 hover:bg-muted"
+                      >
+                        <span>{pendingOt} overtime requests awaiting review</span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </Link>
+                    ) : null}
+                    {fiftyPercentExceptions > 0 ? (
+                      <Link
+                        to="/payroll"
+                        className="flex items-center justify-between rounded-lg border p-2.5 hover:bg-muted"
+                      >
+                        <span>{fiftyPercentExceptions} below 50% Wage Rule</span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </Link>
+                    ) : null}
+                    {totalNotifications === 0 ? (
+                      <p className="py-4 text-center text-muted-foreground">
+                        All checks are clear for {companyName}.
+                      </p>
+                    ) : null}
+                  </div>
+                </PopoverContent>
+              </Popover>
+            ) : null}
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

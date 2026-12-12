@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   ArrowRight,
   BadgeIndianRupee,
-  Building2,
   CalendarCheck2,
   CalendarPlus,
   Check,
@@ -42,7 +41,6 @@ function Overview() {
     hasPermission,
     setAddEmployeeOpen,
     setApplyLeaveOpen,
-    setCreateCompanyOpen,
     invalidateTenant,
   } = useSession();
 
@@ -58,6 +56,7 @@ function Overview() {
   const payrollRuns = snapshot?.payrollRuns ?? [];
 
   const empMap = new Map(allEmployees.map((e) => [e.id, e]));
+  const deptMap = new Map((snapshot?.departments ?? []).map((d) => [d.id, d.name]));
   const ltMap = new Map((snapshot?.leaveTypes ?? []).map((l) => [l.id, l]));
 
   const canRunPayroll = hasPermission("payroll:run");
@@ -271,10 +270,14 @@ function Overview() {
             <span className="text-xs text-muted-foreground">Live computed KPIs</span>
           </div>
           <h1 className="text-2xl font-bold tracking-tight sm:text-[28px]">
-            Welcome, {currentUser?.fullName ?? "Admin"}
+            {isPlatformOwner
+              ? `Live Support Overview — ${snapshot?.company.tradeName}`
+              : `Welcome, ${currentUser?.fullName ?? "Admin"}`}
           </h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            Real-time operational status across Org, Attendance, Leaves, and Payroll.
+            {isPlatformOwner
+              ? `Read-only PlatformOwner inspection (${snapshot?.company.state} · ₹${snapshot?.company.planPePmRate ?? 29} PEPM). Payroll execution and approvals stay protected.`
+              : "Real-time operational status across Org, Attendance, Leaves, and Payroll."}
           </p>
         </div>
         <p className="text-xs font-medium text-muted-foreground">
@@ -284,6 +287,21 @@ function Overview() {
           </span>
         </p>
       </div>
+
+      {isPlatformOwner ? (
+        <Card className="mb-5 flex flex-col gap-3 border-success/30 bg-success-soft/30 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="text-xs">
+            <p className="font-bold text-foreground">PlatformOwner Read-Only Support Mode Active</p>
+            <p className="mt-0.5 text-muted-foreground">
+              You can verify staff headcount, PF/ESIC records, attendance, approvals backlog, and
+              payroll snapshots without interfering in client payroll runs or approvals.
+            </p>
+          </div>
+          <Button size="sm" variant="outline" asChild className="shrink-0">
+            <Link to="/platform">Back to Platform Control</Link>
+          </Button>
+        </Card>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
@@ -329,40 +347,36 @@ function Overview() {
         )}
       </div>
 
-      <Card className="mt-5 flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h2 className="font-display text-sm font-bold">Quick relational actions</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Create companies, onboard employees with auto-login IDs, or process monthly payroll.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2.5">
-          {hasPermission("org:manage") ? (
-            <Button variant="outline" onClick={() => setCreateCompanyOpen(true)}>
-              <Building2 />
-              New Company
+      {!isPlatformOwner ? (
+        <Card className="mt-5 flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <h2 className="font-display text-sm font-bold">Quick relational actions</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Onboard employees with auto-login IDs, apply leave, or process monthly payroll.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2.5">
+            {hasPermission("employees:edit") ? (
+              <Button variant="outline" onClick={() => setAddEmployeeOpen(true)}>
+                <UserPlus />
+                Onboard Employee
+              </Button>
+            ) : null}
+            {hasPermission("payroll:run") ? (
+              <Button asChild>
+                <Link to="/payroll">
+                  <Play />
+                  Run Payroll
+                </Link>
+              </Button>
+            ) : null}
+            <Button variant="secondary" onClick={() => setApplyLeaveOpen(true)}>
+              <CalendarPlus />
+              Apply Leave
             </Button>
-          ) : null}
-          {hasPermission("employees:edit") ? (
-            <Button variant="outline" onClick={() => setAddEmployeeOpen(true)}>
-              <UserPlus />
-              Onboard Employee
-            </Button>
-          ) : null}
-          {hasPermission("payroll:run") ? (
-            <Button asChild>
-              <Link to="/payroll">
-                <Play />
-                Run Payroll
-              </Link>
-            </Button>
-          ) : null}
-          <Button variant="secondary" onClick={() => setApplyLeaveOpen(true)}>
-            <CalendarPlus />
-            Apply Leave
-          </Button>
-        </div>
-      </Card>
+          </div>
+        </Card>
+      ) : null}
 
       <div className="mt-5 grid items-start gap-5 xl:grid-cols-[1.55fr_1fr]">
         <Card className="overflow-hidden">
@@ -380,6 +394,7 @@ function Overview() {
           <div className="divide-y">
             {pendingLeaves.map((req) => {
               const emp = empMap.get(req.employeeId);
+              const deptName = emp ? deptMap.get(emp.departmentId) : undefined;
               const lt = ltMap.get(req.leaveTypeId);
               return (
                 <div
@@ -390,18 +405,33 @@ function Overview() {
                     <EmployeeAvatar name={emp?.name ?? "Emp"} />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate text-sm font-semibold">{emp?.name}</p>
+                        <p className="truncate text-sm font-semibold">
+                          {emp?.name} {emp?.code ? `(${emp.code})` : ""}
+                        </p>
+                        {deptName ? (
+                          <span className="text-[11px] text-muted-foreground">· {deptName}</span>
+                        ) : null}
                         <Badge variant="secondary" className="rounded-full px-2 py-0.5 text-[10px]">
-                          Leave · {lt?.code}
+                          {lt?.name ?? "Leave"} ({lt?.code})
                         </Badge>
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {req.fromDate} → {req.toDate} · {req.netLeaveDays}d ({req.cfSplitDays} CF +{" "}
-                        {req.newSplitDays} New)
+                        {req.fromDate === req.toDate
+                          ? req.fromDate
+                          : `${req.fromDate} → ${req.toDate}`}{" "}
+                        · {req.netLeaveDays}d ({req.cfSplitDays} CF + {req.newSplitDays} New)
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-foreground/80">
+                        Reason: {req.reason}
+                        {req.conflictWarning ? ` · ⚠ ${req.conflictWarning}` : ""}
                       </p>
                     </div>
                   </div>
-                  {hasPermission("leaves:approve") ? (
+                  {isPlatformOwner ? (
+                    <Badge variant="outline" className="shrink-0 text-[10px]">
+                      Client Pending Action
+                    </Badge>
+                  ) : hasPermission("leaves:approve") ? (
                     <div className="flex shrink-0 gap-2 pl-12 sm:pl-0">
                       <Button
                         size="sm"
@@ -429,6 +459,7 @@ function Overview() {
 
             {pendingOt.map((ot) => {
               const emp = empMap.get(ot.employeeId);
+              const deptName = emp ? deptMap.get(emp.departmentId) : undefined;
               return (
                 <div
                   key={ot.id}
@@ -438,18 +469,27 @@ function Overview() {
                     <EmployeeAvatar name={emp?.name ?? "Emp"} />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate text-sm font-semibold">{emp?.name}</p>
+                        <p className="truncate text-sm font-semibold">
+                          {emp?.name} {emp?.code ? `(${emp.code})` : ""}
+                        </p>
+                        {deptName ? (
+                          <span className="text-[11px] text-muted-foreground">· {deptName}</span>
+                        ) : null}
                         <Badge variant="warning" className="rounded-full px-2 py-0.5 text-[10px]">
-                          Overtime ({ot.multiplier}x)
+                          Overtime · {ot.dayType} ({ot.multiplier}x)
                         </Badge>
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {ot.attendanceDate} · +{ot.eligibleOtHours} hrs (
-                        {formatINR(ot.estimatedAmount)})
+                        {ot.attendanceDate} · Worked {ot.workedHours}h / {ot.shiftStandardHours}h
+                        shift · +{ot.eligibleOtHours}h ({formatINR(ot.estimatedAmount)})
                       </p>
                     </div>
                   </div>
-                  {hasPermission("attendance:approve") ? (
+                  {isPlatformOwner ? (
+                    <Badge variant="outline" className="shrink-0 text-[10px]">
+                      Client Pending Action
+                    </Badge>
+                  ) : hasPermission("attendance:approve") ? (
                     <div className="flex shrink-0 gap-2 pl-12 sm:pl-0">
                       <Button
                         size="sm"

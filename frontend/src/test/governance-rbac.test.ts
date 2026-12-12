@@ -1,8 +1,23 @@
+import { createElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react";
 
+import { SessionProvider, useSession } from "@/context/session-context";
 import { getVisibleEmployeeIds, userHasEffectivePermission } from "@/lib/domain-engine";
 import { hrmsApi } from "@/services/hrms-api";
 import { defaultRolesForTenant } from "@/services/mock-db";
+
+function makeSessionWrapper() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return createElement(
+      QueryClientProvider,
+      { client: qc },
+      createElement(SessionProvider, null, children),
+    );
+  };
+}
 
 describe("PlatformOwner Governance, Single TenantOwner & Partial-Access Delegation", () => {
   beforeEach(() => {
@@ -181,5 +196,32 @@ describe("PlatformOwner Governance, Single TenantOwner & Partial-Access Delegati
       isPlatformOwner: false,
     });
     expect(hrVisible.size).toBe(snap.employees.length);
+  });
+
+  it("keeps PlatformOwner outside client tenants until Inspect is triggered, then exits cleanly", async () => {
+    const auth = await hrmsApi.login({
+      identifier: "platform@servicedial.in",
+      password: "demo1234",
+    });
+    const { result } = renderHook(() => useSession(), { wrapper: makeSessionWrapper() });
+
+    await act(async () => {
+      result.current.completePlatformLogin(auth.platformOwner!);
+    });
+    expect(result.current.isPlatformOwner).toBe(true);
+    expect(result.current.inspectedTenantId).toBeNull();
+    expect(result.current.activeTenantId).toBe("");
+
+    await act(async () => {
+      await result.current.inspectCompany("tenant-hr-wb");
+    });
+    await waitFor(() => expect(result.current.snapshot?.company.id).toBe("tenant-hr-wb"));
+    expect(result.current.inspectedTenantId).toBe("tenant-hr-wb");
+
+    act(() => {
+      result.current.exitInspection();
+    });
+    expect(result.current.inspectedTenantId).toBeNull();
+    expect(result.current.activeTenantId).toBe("");
   });
 });

@@ -85,12 +85,20 @@ function downloadFile(filename: string, content: string, mime = "text/csv;charse
 }
 
 function PayrollPage() {
-  const { activeTenantId, snapshot, currentUser, effectiveRole, hasPermission, invalidateTenant } =
-    useSession();
+  const {
+    activeTenantId,
+    snapshot,
+    currentUser,
+    effectiveRole,
+    isPlatformOwner,
+    hasPermission,
+    invalidateTenant,
+  } = useSession();
 
-  const canRun = hasPermission("payroll:run");
-  const canLock = hasPermission("payroll:lock");
-  const isSelfOnly = effectiveRole === "Employee" || !canRun;
+  const canViewCompany = isPlatformOwner || hasPermission("payroll:run");
+  const canExecutePayroll = !isPlatformOwner && hasPermission("payroll:run");
+  const canLock = !isPlatformOwner && hasPermission("payroll:lock");
+  const isSelfOnly = effectiveRole === "Employee" || !canViewCompany;
 
   const runs = snapshot?.payrollRuns ?? [];
   const employees = snapshot?.employees ?? [];
@@ -259,7 +267,11 @@ function PayrollPage() {
 
       <Tabs defaultValue={isSelfOnly ? "payslips" : "run"} className="space-y-5">
         <TabsList className="flex-wrap">
-          {!isSelfOnly ? <TabsTrigger value="run">Run Payroll Wizard</TabsTrigger> : null}
+          {!isSelfOnly ? (
+            <TabsTrigger value="run">
+              {isPlatformOwner ? "Payroll Snapshot (Read-Only)" : "Run Payroll Wizard"}
+            </TabsTrigger>
+          ) : null}
           <TabsTrigger value="payslips">
             {isSelfOnly ? "My Payslips" : "Payslips & Preview"} ({scopedSlips.length})
           </TabsTrigger>
@@ -283,8 +295,8 @@ function PayrollPage() {
                     <button
                       key={label}
                       type="button"
-                      disabled={isLocked}
-                      onClick={() => void runCompute(num)}
+                      disabled={isLocked || !canExecutePayroll}
+                      onClick={() => canExecutePayroll && void runCompute(num)}
                       className={cn(
                         "flex items-center gap-3 rounded-xl border p-3 text-left transition-colors",
                         current
@@ -317,7 +329,14 @@ function PayrollPage() {
             </Card>
 
             {/* Step 2 / Variables Bar */}
-            {!isLocked ? (
+            {isPlatformOwner ? (
+              <Card className="flex items-center justify-between border-info/30 bg-info-soft/40 p-4 text-xs">
+                <span className="font-semibold text-foreground">
+                  PlatformOwner Support Read-Only Mode — Payroll execution, adjustments, and locking
+                  are reserved for client PayrollAdmin / TenantOwner.
+                </span>
+              </Card>
+            ) : !isLocked ? (
               <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="text-xs">
                   <p className="font-semibold text-foreground">
@@ -590,7 +609,7 @@ function PayrollPage() {
                   </div>
                 </div>
 
-                {!isLocked && activeRun ? (
+                {!isLocked && canExecutePayroll && activeRun ? (
                   <Button
                     variant={inspectWorking.withheld ? "default" : "outline"}
                     className="w-full"

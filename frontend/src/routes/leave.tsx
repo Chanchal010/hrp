@@ -67,13 +67,14 @@ function LeavePage() {
     currentUser,
     visibleEmployeeIds,
     effectiveRole,
+    isPlatformOwner,
     hasPermission,
     setApplyLeaveOpen,
     invalidateTenant,
   } = useSession();
 
-  const canApprove = hasPermission("leaves:approve");
-  const canManagePolicy = hasPermission("leaves:policy");
+  const canApprove = !isPlatformOwner && hasPermission("leaves:approve");
+  const canManagePolicy = !isPlatformOwner && hasPermission("leaves:policy");
 
   const companyEmployees = snapshot?.employees ?? [];
   const employees = companyEmployees.filter((e) => visibleEmployeeIds.has(e.id));

@@ -58,11 +58,12 @@ export function MonthlyAttendanceSheet({
     snapshot,
     currentUser,
     visibleEmployeeIds,
+    isPlatformOwner,
     hasPermission,
     invalidateTenant,
   } = useSession();
 
-  const canMark = !readOnlySelf && hasPermission("attendance:approve");
+  const canMark = !readOnlySelf && !isPlatformOwner && hasPermission("attendance:approve");
   const [monthKey, setMonthKey] = useState("2026-12");
   const [deptFilter, setDeptFilter] = useState("ALL");
   const [search, setSearch] = useState("");
@@ -461,9 +462,9 @@ export function ShiftsTab() {
     invalidateTenant,
   } = useSession();
 
-  const canApprove = hasPermission("attendance:approve");
+  const canApprove = !isPlatformOwner && hasPermission("attendance:approve");
   const canEditTemplates =
-    isPlatformOwner || hasPermission("org:manage") || currentUser?.role === "HRAdmin";
+    !isPlatformOwner && (hasPermission("org:manage") || currentUser?.role === "HRAdmin");
 
   const shifts = snapshot?.shifts ?? [];
   const employees = (snapshot?.employees ?? []).filter((e) => visibleEmployeeIds.has(e.id));
@@ -743,10 +744,11 @@ export function OvertimeTab() {
     snapshot,
     currentUser,
     visibleEmployeeIds,
+    isPlatformOwner,
     hasPermission,
     invalidateTenant,
   } = useSession();
-  const canApprove = hasPermission("attendance:approve");
+  const canApprove = !isPlatformOwner && hasPermission("attendance:approve");
   const overtime = (snapshot?.overtime ?? []).filter((o) => visibleEmployeeIds.has(o.employeeId));
   const employees = snapshot?.employees ?? [];
   const empById = new Map(employees.map((e) => [e.id, e]));
